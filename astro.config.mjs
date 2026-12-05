@@ -1,11 +1,26 @@
 import { defineConfig } from 'astro/config';
-import tailwind from '@astrojs/tailwind';
+import react from '@astrojs/react';
+import tailwindcss from '@tailwindcss/vite';
+import { fileURLToPath } from 'node:url';
 
 // https://astro.build/config
 export default defineConfig({
-  integrations: [tailwind()],
+  integrations: [react()],
   site: 'https://OfficialDiLi.github.io',
-  // If deploying to username.github.io, no base needed
-  // If deploying to username.github.io/repo-name, uncomment and update:
-  // base: '/repo-name',
+  server: {
+    host: '0.0.0.0',
+    port: 3000,
+    allowedHosts: true,
+  },
+  vite: {
+    plugins: [tailwindcss()],
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
+      },
+    },
+    server: {
+      allowedHosts: true,
+    },
+  },
 });

@@ -1,6 +1,11 @@
 ---
 import '../styles/global.css'
-const { title, description = "Aspiring Computational Researcher | AI Enthusiast | DiLi - Building intelligent solutions for Africa and beyond" } = Astro.props;
+import { NavbarAction } from '@/components/portfolio/NavbarAction'
+
+const {
+  title = 'Yahaya Minkail Ibrahim | AI Researcher & DiLi',
+  description = 'Aspiring Computational Researcher | AI Enthusiast | DiLi - Building intelligent solutions for Africa and beyond',
+} = Astro.props
 ---
 <!DOCTYPE html>
 <html lang="en">
@@ -10,184 +15,157 @@ const { title, description = "Aspiring Computational Researcher | AI Enthusiast 
     <meta name="description" content={description} />
     <meta name="author" content="Yahaya Minkail Ibrahim" />
     <meta name="keywords" content="AI, Machine Learning, Data Science, AgriTech, Nigeria, DiLi, Computational Research" />
-    <meta name="theme-color" content="#16a43a">
-    
+    <meta name="theme-color" content="#022c22" />
+
     <!-- Open Graph / Social Media -->
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    
+
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:creator" content="@0fficialDiLi" />
-    
-    <title>{title}</title>
-    <script defer src="https://cloud.umami.is/script.js" data-website-id="a26dae8b-3841-46b2-837c-8b1be592a918"></script>
-    <link rel="canonical" href="https://officialdili.github.io/portfilio/" />
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "Person",
-      "name": "Yahaya Minkail Ibrahim",
-      "url": "https://officialdili.github.io/portfilio/",
-      "sameAs": [
-        "https://github.com/OfficialDiLi",
-        "https://x.com/0fficialDiLi",
-        "https://www.linkedin.com/in/yahayadili"
-      ],
-      "jobTitle": "Computational Researcher & AI Enthusiast",
-      "knowsAbout": ["AI", "Machine Learning", "AgriTech", "NLP"]
-    }
-    </script>
-    
-    <style is:global>
-      body { 
-        background-color: #f9f7f1; 
-        color: #022c22;
-        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      }
-      
-      html {
-        scroll-behavior: smooth;
-      }
-      
-      /* Custom scrollbar */
-      ::-webkit-scrollbar {
-        width: 10px;
-      }
-      
-      ::-webkit-scrollbar-track {
-        background: #f9f7f1;
-      }
-      
-      ::-webkit-scrollbar-thumb {
-        background: #c8b273;
-        border-radius: 5px;
-      }
-      
-      ::-webkit-scrollbar-thumb:hover {
-        background: #E3AD00;
-      }
-    </style>
-  </head>
-  <body class="selection:bg-golden selection:text-emerald-900">
-    <!-- Navigation -->
-    <nav class="sticky top-0 z-50 bg-emerald-900 shadow-lg">
-      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4">
-        <div class="flex justify-between items-center">
-          <a href="/" class="text-xl sm:text-2xl font-bold text-golden hover:text-golden-dark transition-colors">
-            OfficialDiLi
-          </a>
-          
-          <!-- Desktop Navigation -->
-          <div class="hidden md:flex gap-4 lg:gap-6 items-center">
-            <a href="/#about" class="text-offwhite hover:text-golden transition-colors font-semibold text-sm lg:text-base">
-              About
-            </a>
-            <a href="/techstack" class="text-offwhite hover:text-golden-dark transition-colors font-semibold text-sm lg:text-base">
-              Tech Stack
-            </a>
-            <a href="/#projects" class="text-offwhite hover:text-golden-dark transition-colors font-semibold text-sm lg:text-base">
-              Projects
-            </a>
-            <a href="/#contact" class="text-offwhite hover:text-golden-dark transition-colors font-semibold text-sm lg:text-base">
-              Contact
-            </a>
-            <a href="https://github.com/OfficialDiLi" target="_blank" rel="me noopener noreferrer"
-               class="px-3 lg:px-4 py-2 bg-golden text-emerald-900 rounded-lg hover:bg-golden-dark transition-colors font-semibold text-sm lg:text-base hover:text-white">
-              GitHub
-            </a>
-          </div>
 
-          <!-- Mobile Menu Button -->
-          <button id="mobile-menu-button" class="md:hidden text-offwhite hover:text-golden transition-colors p-2">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path id="menu-icon" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-              <path id="close-icon" class="hidden" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <title>{title}</title>
+  </head>
+  <body class="bg-[#f9f7f1] text-[#022c22] selection:bg-[#c8b273] selection:text-[#022c22]">
+    <!-- Top Bar: Strict 3-Zone Contract -->
+    <header class="sticky top-0 z-50 border-b border-white/10 bg-[#022c22]/95 backdrop-blur-md">
+      <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
+        <!-- Zone 1: Brand Wordmark -->
+        <a
+          href="/"
+          class="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-[#c8b273] transition-colors hover:text-[#E3AD00]"
+        >
+          OfficialDiLi
+        </a>
+
+        <!-- Zone 2: Navigation Links -->
+        <nav aria-label="Primary" class="hidden items-center gap-6 md:flex">
+          <a
+            href="/#vision"
+            class="shrink-0 whitespace-nowrap text-sm font-medium text-[#f9f7f1]/85 transition-colors hover:text-[#c8b273] hover:underline underline-offset-4"
+          >
+            Vision
+          </a>
+          <a
+            href="/#about"
+            class="shrink-0 whitespace-nowrap text-sm font-medium text-[#f9f7f1]/85 transition-colors hover:text-[#c8b273] hover:underline underline-offset-4"
+          >
+            About
+          </a>
+          <a
+            href="/#projects"
+            class="shrink-0 whitespace-nowrap text-sm font-medium text-[#f9f7f1]/85 transition-colors hover:text-[#c8b273] hover:underline underline-offset-4"
+          >
+            Focus
+          </a>
+          <a
+            href="/techstack"
+            class="shrink-0 whitespace-nowrap text-sm font-medium text-[#f9f7f1]/85 transition-colors hover:text-[#c8b273] hover:underline underline-offset-4"
+          >
+            Tech Stack
+          </a>
+          <a
+            href="/#contact"
+            class="shrink-0 whitespace-nowrap text-sm font-medium text-[#f9f7f1]/85 transition-colors hover:text-[#c8b273] hover:underline underline-offset-4"
+          >
+            Contact
+          </a>
+        </nav>
+
+        <!-- Zone 3: Primary Action + Mobile Menu Trigger -->
+        <div class="flex shrink-0 items-center gap-3">
+          <NavbarAction client:load />
+
+          <button
+            id="mobile-menu-button"
+            type="button"
+            aria-label="Toggle navigation menu"
+            aria-expanded="false"
+            class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#f9f7f1] transition-colors hover:bg-white/10 md:hidden"
+          >
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path id="menu-icon" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+              <path id="close-icon" class="hidden" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
-
-        <!-- Mobile Menu -->
-        <div id="mobile-menu" class="hidden md:hidden mt-4 pb-4">
-          <div class="flex flex-col gap-3">
-            <a href="/#about" class="text-offwhite hover:text-golden transition-colors font-semibold py-2 border-b border-emerald-700">
-              About
-            </a>
-            <a href="/techstack" class="text-offwhite hover:text-golden transition-colors font-semibold py-2 border-b border-emerald-700">
-              Tech Stack
-            </a>
-            <a href="/#projects" class="text-offwhite hover:text-golden transition-colors font-semibold py-2 border-b border-emerald-700">
-              Projects
-            </a>
-            <a href="/#contact" class="text-offwhite hover:text-golden transition-colors font-semibold py-2 border-b border-emerald-700">
-              Contact
-            </a>
-            <a href="https://github.com/OfficialDiLi" target="_blank" rel="me noopener noreferrer"
-               class="px-4 py-2 bg-golden text-emerald-900 rounded-lg hover:bg-golden-dark transition-colors font-semibold text-center mt-2">
-              GitHub
-            </a>
-          </div>
-        </div>
       </div>
-    </nav>
+
+      <!-- Mobile Menu -->
+      <div id="mobile-menu" class="hidden border-t border-white/10 bg-[#022c22] px-4 py-4 md:hidden">
+        <nav aria-label="Mobile" class="flex flex-col gap-2">
+          <a href="/#vision" class="rounded-lg px-3 py-2 text-sm font-medium text-[#f9f7f1] hover:bg-white/10">Vision</a>
+          <a href="/#about" class="rounded-lg px-3 py-2 text-sm font-medium text-[#f9f7f1] hover:bg-white/10">About</a>
+          <a href="/#projects" class="rounded-lg px-3 py-2 text-sm font-medium text-[#f9f7f1] hover:bg-white/10">Focus</a>
+          <a href="/techstack" class="rounded-lg px-3 py-2 text-sm font-medium text-[#f9f7f1] hover:bg-white/10">Tech Stack</a>
+          <a href="/#contact" class="rounded-lg px-3 py-2 text-sm font-medium text-[#f9f7f1] hover:bg-white/10">Contact</a>
+        </nav>
+      </div>
+    </header>
 
     <script>
-      // Mobile menu toggle
-      const menuButton = document.getElementById('mobile-menu-button');
-      const mobileMenu = document.getElementById('mobile-menu');
-      const menuIcon = document.getElementById('menu-icon');
-      const closeIcon = document.getElementById('close-icon');
+      const menuButton = document.getElementById('mobile-menu-button')
+      const mobileMenu = document.getElementById('mobile-menu')
+      const menuIcon = document.getElementById('menu-icon')
+      const closeIcon = document.getElementById('close-icon')
 
       menuButton?.addEventListener('click', () => {
-        mobileMenu?.classList.toggle('hidden');
-        menuIcon?.classList.toggle('hidden');
-        closeIcon?.classList.toggle('hidden');
-      });
+        const isHidden = mobileMenu?.classList.toggle('hidden')
+        menuButton.setAttribute('aria-expanded', String(!isHidden))
+        menuIcon?.classList.toggle('hidden')
+        closeIcon?.classList.toggle('hidden')
+      })
 
-      // Close mobile menu when clicking on a link
-      const mobileLinks = mobileMenu?.querySelectorAll('a');
-      mobileLinks?.forEach(link => {
+      mobileMenu?.querySelectorAll('a').forEach((link) => {
         link.addEventListener('click', () => {
-          mobileMenu?.classList.add('hidden');
-          menuIcon?.classList.remove('hidden');
-          closeIcon?.classList.add('hidden');
-        });
-      });
+          mobileMenu.classList.add('hidden')
+          menuButton?.setAttribute('aria-expanded', 'false')
+          menuIcon?.classList.remove('hidden')
+          closeIcon?.classList.add('hidden')
+        })
+      })
     </script>
 
     <slot />
 
     <!-- Footer -->
-    <footer class="bg-emerald-900 text-offwhite py-8">
-      <div class="max-w-6xl mx-auto px-4 sm:px-6">
-        <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+    <footer class="border-t border-white/10 bg-[#022c22] py-10 text-[#f9f7f1]">
+      <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col items-center justify-between gap-4 md:flex-row">
           <div class="text-center md:text-left">
-            <p class="text-golden font-bold text-lg sm:text-xl mb-2">Yahaya Minkail Ibrahim</p>
-            <p class="text-xs sm:text-sm">Building the future, one line of code at a time 🚀</p>
+            <p class="text-base font-bold text-[#c8b273]">Yahaya Minkail Ibrahim</p>
+            <p class="mt-1 text-xs text-[#f9f7f1]/70">
+              Computational Research · DiLi · Nigeria
+            </p>
           </div>
-          
-          <div class="flex flex-wrap justify-center gap-3 sm:gap-4 text-sm">
-            <a href="https://github.com/OfficialDiLi" target="_blank" rel="me noopener noreferrer"
-               class="hover:text-golden transition-colors">
+
+          <div class="flex items-center gap-6 text-sm text-[#f9f7f1]/80">
+            <a href="https://github.com/OfficialDiLi" target="_blank" rel="me noopener noreferrer" class="hover:text-[#c8b273]">
               GitHub
             </a>
-            <a href="https://x.com/0fficialDiLi" target="_blank" rel="me noopener noreferrer"
-               class="hover:text-golden transition-colors">
-              Twitter/X
+            <a href="https://x.com/0fficialDiLi" target="_blank" rel="me noopener noreferrer" class="hover:text-[#c8b273]">
+              X
             </a>
-            <a href="https://www.linkedin.com/in/yahayadili" target="_blank" rel="me noopener noreferrer"
-               class="hover:text-golden transition-colors">
+            <a href="https://www.linkedin.com/in/yahayadili" target="_blank" rel="me noopener noreferrer" class="hover:text-[#c8b273]">
               LinkedIn
             </a>
           </div>
         </div>
-        
-        <div class="mt-6 pt-6 border-t border-emerald-700 text-center text-xs sm:text-sm">
+
+        <div class="mt-6 border-t border-white/10 pt-6 text-center text-xs text-[#f9f7f1]/60">
           <p>© {new Date().getFullYear()} Yahaya Minkail Ibrahim. All rights reserved.</p>
-          <p class="text-golden mt-2">✨ DiLi is rising. The world is waiting.</p>
         </div>
       </div>
     </footer>
