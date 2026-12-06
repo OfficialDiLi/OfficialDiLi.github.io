@@ -7,6 +7,7 @@ TODO.md
 # dependencies
 node_modules/
 
+
 # logs
 npm-debug.log*
 yarn-debug.log*
@@ -19,9 +20,18 @@ PROJECT_README.md
 # environment variables
 .env
 .env.production
+.dev.vars
+
+# Cloudflare Workers
+.wrangler/
 
 # macOS-specific files
 .DS_Store
 
-# jetbrains setting folder
+# editor / IDE folders
 .idea/
+.openidea/
+
+# local archives & reference case study
+*.tar
+case-study/

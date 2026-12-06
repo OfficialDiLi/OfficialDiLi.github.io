@@ -49,7 +49,7 @@ export function HeroSection() {
           {/* Left Column: Editorial Typographic Hierarchy */}
           <div className="order-2 flex flex-col justify-center space-y-6 text-center lg:order-1 lg:col-span-7 lg:text-left">
             <p className="text-xs font-semibold tracking-[0.18em] text-[#064e3b] uppercase">
-              Computational Researcher · Nigeria · DiLi
+              Computational Science Student · Nigeria · DiLi
             </p>
 
             <h1 className="text-balance text-4xl font-bold tracking-tight text-[#022c22] sm:text-5xl lg:text-6xl lg:leading-[1.06]">

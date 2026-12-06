@@ -1,6 +1,8 @@
 ---
 import '../styles/global.css'
 import { NavbarAction } from '@/components/portfolio/NavbarAction'
+import { NavbarTabs } from '@/components/portfolio/NavbarTabs'
+import { MobileMenu } from '@/components/portfolio/MobileMenu'
 
 const {
   title = 'Yahaya Minkail Ibrahim | AI Researcher & DiLi',
@@ -50,93 +52,18 @@ const {
           OfficialDiLi
         </a>
 
-        <!-- Zone 2: Navigation Links -->
-        <nav aria-label="Primary" class="hidden items-center gap-6 md:flex">
-          <a
-            href="/#vision"
-            class="shrink-0 whitespace-nowrap text-sm font-medium text-[#f9f7f1]/85 transition-colors hover:text-[#c8b273] hover:underline underline-offset-4"
-          >
-            Vision
-          </a>
-          <a
-            href="/#about"
-            class="shrink-0 whitespace-nowrap text-sm font-medium text-[#f9f7f1]/85 transition-colors hover:text-[#c8b273] hover:underline underline-offset-4"
-          >
-            About
-          </a>
-          <a
-            href="/#projects"
-            class="shrink-0 whitespace-nowrap text-sm font-medium text-[#f9f7f1]/85 transition-colors hover:text-[#c8b273] hover:underline underline-offset-4"
-          >
-            Focus
-          </a>
-          <a
-            href="/techstack"
-            class="shrink-0 whitespace-nowrap text-sm font-medium text-[#f9f7f1]/85 transition-colors hover:text-[#c8b273] hover:underline underline-offset-4"
-          >
-            Tech Stack
-          </a>
-          <a
-            href="/#contact"
-            class="shrink-0 whitespace-nowrap text-sm font-medium text-[#f9f7f1]/85 transition-colors hover:text-[#c8b273] hover:underline underline-offset-4"
-          >
-            Contact
-          </a>
-        </nav>
+        <!-- Zone 2: Navigation Links (GlassTabs) -->
+        <NavbarTabs client:load />
 
-        <!-- Zone 3: Primary Action + Mobile Menu Trigger -->
+        <!-- Zone 3: Primary Action + Mobile Dropdown Menu -->
         <div class="flex shrink-0 items-center gap-3">
-          <NavbarAction client:load />
-
-          <button
-            id="mobile-menu-button"
-            type="button"
-            aria-label="Toggle navigation menu"
-            aria-expanded="false"
-            class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#f9f7f1] transition-colors hover:bg-white/10 md:hidden"
-          >
-            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path id="menu-icon" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
-              <path id="close-icon" class="hidden" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+          <div class="hidden md:block">
+            <NavbarAction client:load />
+          </div>
+          <MobileMenu client:load />
         </div>
       </div>
-
-      <!-- Mobile Menu -->
-      <div id="mobile-menu" class="hidden border-t border-white/10 bg-[#022c22] px-4 py-4 md:hidden">
-        <nav aria-label="Mobile" class="flex flex-col gap-2">
-          <a href="/#vision" class="rounded-lg px-3 py-2 text-sm font-medium text-[#f9f7f1] hover:bg-white/10">Vision</a>
-          <a href="/#about" class="rounded-lg px-3 py-2 text-sm font-medium text-[#f9f7f1] hover:bg-white/10">About</a>
-          <a href="/#projects" class="rounded-lg px-3 py-2 text-sm font-medium text-[#f9f7f1] hover:bg-white/10">Focus</a>
-          <a href="/techstack" class="rounded-lg px-3 py-2 text-sm font-medium text-[#f9f7f1] hover:bg-white/10">Tech Stack</a>
-          <a href="/#contact" class="rounded-lg px-3 py-2 text-sm font-medium text-[#f9f7f1] hover:bg-white/10">Contact</a>
-        </nav>
-      </div>
     </header>
-
-    <script>
-      const menuButton = document.getElementById('mobile-menu-button')
-      const mobileMenu = document.getElementById('mobile-menu')
-      const menuIcon = document.getElementById('menu-icon')
-      const closeIcon = document.getElementById('close-icon')
-
-      menuButton?.addEventListener('click', () => {
-        const isHidden = mobileMenu?.classList.toggle('hidden')
-        menuButton.setAttribute('aria-expanded', String(!isHidden))
-        menuIcon?.classList.toggle('hidden')
-        closeIcon?.classList.toggle('hidden')
-      })
-
-      mobileMenu?.querySelectorAll('a').forEach((link) => {
-        link.addEventListener('click', () => {
-          mobileMenu.classList.add('hidden')
-          menuButton?.setAttribute('aria-expanded', 'false')
-          menuIcon?.classList.remove('hidden')
-          closeIcon?.classList.add('hidden')
-        })
-      })
-    </script>
 
     <slot />
 

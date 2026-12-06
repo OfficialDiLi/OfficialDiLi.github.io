@@ -1,8 +1,8 @@
 'use client'
 
+import { useState, type SyntheticEvent } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
-  Copy01Icon,
   Facebook02Icon,
   InstagramIcon,
   Layers01Icon,
@@ -13,16 +13,19 @@ import {
   TelegramIcon,
 } from '@hugeicons/core-free-icons'
 import {
-  GlassActionButton,
   GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
+  GlassCard,
 } from '@/components/liquid-glass'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 
 const EMAIL_USER = 'minkailibrahimyahya'
 const EMAIL_DOMAIN = 'gmail.com'
 const EMAIL = `${EMAIL_USER}@${EMAIL_DOMAIN}`
+
+// Optional: set a Formspree/Web3Forms endpoint URL to submit via fetch instead of mailto:
+const FORM_ENDPOINT = ''
 
 const SOCIALS = [
   {
@@ -57,14 +60,74 @@ const SOCIALS = [
   },
 ]
 
+const INPUT_CLASS =
+  'mt-1.5 w-full rounded-xl border border-white/15 bg-[#022c22]/80 px-3.5 py-2.5 text-sm text-[#f9f7f1] placeholder:text-[#f9f7f1]/40 transition-colors focus:border-[#c8b273] focus:outline-none'
+
 export function ContactSection() {
-  async function handleCopyEmail() {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(EMAIL)
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [subject, setSubject] = useState('')
+  const [message, setMessage] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  async function handleSubmit(e: SyntheticEvent<HTMLFormElement>) {
+    e.preventDefault()
+
+    const trimmedName = name.trim()
+    const trimmedEmail = email.trim()
+    const trimmedSubject = subject.trim() || 'Portfolio Inquiry'
+    const trimmedMessage = message.trim()
+
+    if (!trimmedName || !trimmedEmail || !trimmedMessage) {
+      toast.error('Please fill in your name, email, and message.')
+      return
     }
-    toast.success('Email copied to clipboard', {
-      description: EMAIL,
-    })
+
+    setSubmitting(true)
+    try {
+      if (FORM_ENDPOINT) {
+        const res = await fetch(FORM_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            name: trimmedName,
+            email: trimmedEmail,
+            subject: trimmedSubject,
+            message: trimmedMessage,
+          }),
+        })
+        if (!res.ok) throw new Error('Submission failed')
+
+        toast.success('Message sent', {
+          description: 'Thanks for reaching out. I will get back to you soon.',
+        })
+      } else {
+        const bodyText = `From: ${trimmedName} (${trimmedEmail})\n\n${trimmedMessage}`
+        const mailtoUrl = `mailto:${EMAIL}?subject=${encodeURIComponent(
+          trimmedSubject,
+        )}&body=${encodeURIComponent(bodyText)}`
+
+        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+          await navigator.clipboard.writeText(bodyText).catch(() => {})
+        }
+
+        window.location.href = mailtoUrl
+        toast.success('Email draft opened', {
+          description: `Drafting to ${EMAIL} (message also copied as backup).`,
+        })
+      }
+
+      setName('')
+      setEmail('')
+      setSubject('')
+      setMessage('')
+    } catch {
+      toast.error('Could not send message', {
+        description: `Please email ${EMAIL} directly.`,
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -110,31 +173,8 @@ export function ContactSection() {
           </GlassButtonGroup>
         </div>
 
-        {/* Single 48px Action Row: 1 GlassActionButton + 2 GlassButtons separated by 12px */}
+        {/* Action Row */}
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <GlassActionButton
-            size="lg"
-            material="tinted"
-            className="bg-[#c8b273] text-[#022c22] font-semibold"
-            icon={<HugeiconsIcon icon={Copy01Icon} />}
-            pendingLabel="Copying"
-            successLabel="Email Copied"
-            resetAfter={3200}
-            onAction={handleCopyEmail}
-          >
-            Copy Email
-          </GlassActionButton>
-
-          <GlassButton
-            asChild
-            size="lg"
-            tint={0.35}
-            className="text-[#f9f7f1] font-semibold"
-            icon={<HugeiconsIcon icon={Mail01Icon} />}
-          >
-            <a href={`mailto:${EMAIL}`}>Send Mail</a>
-          </GlassButton>
-
           <GlassButton
             asChild
             size="lg"
@@ -145,6 +185,98 @@ export function ContactSection() {
             <a href="/techstack">Explore Tech Stack</a>
           </GlassButton>
         </div>
+
+        {/* Direct Message Form */}
+        <GlassCard
+          material="tinted"
+          className="mx-auto mt-12 max-w-2xl border border-white/12 bg-[#011f18]/75 p-6 text-left text-[#f9f7f1] sm:p-8"
+        >
+          <div className="mb-6">
+            <h3 className="text-lg font-bold tracking-tight text-[#f9f7f1]">
+              Send a Direct Message
+            </h3>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="contact-name" className="block text-xs font-semibold tracking-wide text-[#c8b273] uppercase">
+                  Name
+                </label>
+                <input
+                  id="contact-name"
+                  name="name"
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Your name"
+                  className={INPUT_CLASS}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="contact-email" className="block text-xs font-semibold tracking-wide text-[#c8b273] uppercase">
+                  Email
+                </label>
+                <input
+                  id="contact-email"
+                  name="email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className={INPUT_CLASS}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="contact-subject" className="block text-xs font-semibold tracking-wide text-[#c8b273] uppercase">
+                Subject
+              </label>
+              <input
+                id="contact-subject"
+                name="subject"
+                type="text"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="Research collaboration, AgriTech, AI..."
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="contact-message" className="block text-xs font-semibold tracking-wide text-[#c8b273] uppercase">
+                Message
+              </label>
+              <textarea
+                id="contact-message"
+                name="message"
+                rows={4}
+                required
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder="Tell me about what you're working on..."
+                className={`${INPUT_CLASS} resize-y`}
+              />
+            </div>
+
+            <div className="flex items-center justify-end pt-2">
+              <GlassButton
+                type="submit"
+                size="lg"
+                material="tinted"
+                disabled={submitting}
+                className="bg-[#c8b273] text-[#022c22] font-semibold whitespace-nowrap shrink-0"
+                icon={<HugeiconsIcon icon={Mail01Icon} />}
+              >
+                {submitting ? 'Preparing...' : 'Send Message'}
+              </GlassButton>
+            </div>
+          </form>
+        </GlassCard>
       </div>
     </section>
   )
