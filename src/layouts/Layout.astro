@@ -1,10 +1,12 @@
 ---
 import '../styles/global.css'
 import { NavbarAction } from '@/components/portfolio/NavbarAction'
+import { SmoothScrollProvider } from '@/components/portfolio/SmoothScrollProvider'
 
 const {
   title = 'Yahaya Minkail Ibrahim | AI Researcher & DiLi',
   description = 'Aspiring Computational Researcher | AI Enthusiast | DiLi - Building intelligent solutions for Africa and beyond',
+  preloadHero = false,
 } = Astro.props
 ---
 <!DOCTYPE html>
@@ -29,18 +31,50 @@ const {
     <meta name="twitter:creator" content="@0fficialDiLi" />
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {preloadHero && (
+      <link
+        rel="preload"
+        as="image"
+        type="image/webp"
+        href="/profile-800.webp"
+        imagesrcset="/profile-480.webp 480w, /profile-800.webp 720w"
+        imagesizes="(max-width: 640px) 85vw, 408px"
+        fetchpriority="high"
+      />
+    )}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      id="google-fonts-css"
       href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
+      media="print"
     />
+    <script is:inline>
+      (function () {
+        var l = document.getElementById('google-fonts-css');
+        if (!l) return;
+        if (l.sheet) {
+          l.media = 'all';
+        } else {
+          l.addEventListener('load', function () {
+            l.media = 'all';
+          });
+        }
+      })();
+    </script>
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
 
     <title>{title}</title>
   </head>
   <body class="bg-[#f9f7f1] text-[#022c22] selection:bg-[#c8b273] selection:text-[#022c22]">
-    <!-- Top Bar: Strict 3-Zone Contract -->
-    <header class="sticky top-0 z-50 border-b border-white/10 bg-[#022c22]/95 backdrop-blur-md">
+    <!-- Top Bar: Fixed outside ScrollSmoother wrapper, Strict 3-Zone Contract -->
+    <header class="fixed top-0 inset-x-0 z-50 border-b border-white/10 bg-[#022c22]/95 backdrop-blur-md">
       <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
         <!-- Zone 1: Brand Wordmark -->
         <a
@@ -86,7 +120,7 @@ const {
 
         <!-- Zone 3: Primary Action + Mobile Menu Trigger -->
         <div class="flex shrink-0 items-center gap-3">
-          <NavbarAction client:load />
+          <NavbarAction client:idle />
 
           <button
             id="mobile-menu-button"
@@ -138,36 +172,42 @@ const {
       })
     </script>
 
-    <slot />
+    <div id="smooth-wrapper">
+      <div id="smooth-content" class="pt-16">
+        <slot />
 
-    <!-- Footer -->
-    <footer class="border-t border-white/10 bg-[#022c22] py-10 text-[#f9f7f1]">
-      <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-col items-center justify-between gap-4 md:flex-row">
-          <div class="text-center md:text-left">
-            <p class="text-base font-bold text-[#c8b273]">Yahaya Minkail Ibrahim</p>
-            <p class="mt-1 text-xs text-[#f9f7f1]/70">
-              Computational Research · DiLi · Nigeria
-            </p>
+        <!-- Footer -->
+        <footer class="border-t border-white/10 bg-[#022c22] py-10 text-[#f9f7f1]">
+          <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col items-center justify-between gap-4 md:flex-row">
+              <div class="text-center md:text-left">
+                <p class="text-base font-bold text-[#c8b273]">Yahaya Minkail Ibrahim</p>
+                <p class="mt-1 text-xs text-[#f9f7f1]/70">
+                  Computational Research · DiLi · Nigeria
+                </p>
+              </div>
+
+              <div class="flex items-center gap-6 text-sm text-[#f9f7f1]/80">
+                <a href="https://github.com/OfficialDiLi" target="_blank" rel="me noopener noreferrer" class="hover:text-[#c8b273]">
+                  GitHub
+                </a>
+                <a href="https://x.com/0fficialDiLi" target="_blank" rel="me noopener noreferrer" class="hover:text-[#c8b273]">
+                  X
+                </a>
+                <a href="https://www.linkedin.com/in/yahayadili" target="_blank" rel="me noopener noreferrer" class="hover:text-[#c8b273]">
+                  LinkedIn
+                </a>
+              </div>
+            </div>
+
+            <div class="mt-6 border-t border-white/10 pt-6 text-center text-xs text-[#f9f7f1]/60">
+              <p>© {new Date().getFullYear()} Yahaya Minkail Ibrahim. All rights reserved.</p>
+            </div>
           </div>
-
-          <div class="flex items-center gap-6 text-sm text-[#f9f7f1]/80">
-            <a href="https://github.com/OfficialDiLi" target="_blank" rel="me noopener noreferrer" class="hover:text-[#c8b273]">
-              GitHub
-            </a>
-            <a href="https://x.com/0fficialDiLi" target="_blank" rel="me noopener noreferrer" class="hover:text-[#c8b273]">
-              X
-            </a>
-            <a href="https://www.linkedin.com/in/yahayadili" target="_blank" rel="me noopener noreferrer" class="hover:text-[#c8b273]">
-              LinkedIn
-            </a>
-          </div>
-        </div>
-
-        <div class="mt-6 border-t border-white/10 pt-6 text-center text-xs text-[#f9f7f1]/60">
-          <p>© {new Date().getFullYear()} Yahaya Minkail Ibrahim. All rights reserved.</p>
-        </div>
+        </footer>
       </div>
-    </footer>
+    </div>
+
+    <SmoothScrollProvider client:idle />
   </body>
 </html>

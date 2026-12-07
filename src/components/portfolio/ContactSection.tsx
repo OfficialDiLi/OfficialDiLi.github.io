@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef, useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
   Copy01Icon,
@@ -19,6 +20,14 @@ import {
   GlassButtonGroupItem,
 } from '@/components/liquid-glass'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
+import {
+  gsap,
+  MOTION_SAFE_QUERY,
+  registerParallaxOrbs,
+  scrambleBodyReveal,
+  splitHeadingReveal,
+  useGSAP,
+} from '@/lib/gsap'
 
 const EMAIL_USER = 'minkailibrahimyahya'
 const EMAIL_DOMAIN = 'gmail.com'
@@ -58,6 +67,56 @@ const SOCIALS = [
 ]
 
 export function ContactSection() {
+  const [mounted, setMounted] = useState(false)
+  const sectionRef = useRef<HTMLElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia()
+      mm.add(MOTION_SAFE_QUERY, () => {
+        const splits = headingRef.current
+          ? splitHeadingReveal(headingRef.current, {
+              mode: 'words',
+              trigger: sectionRef.current,
+              start: 'top 82%',
+            })
+          : []
+
+        scrambleBodyReveal('.contact-body-scramble', {
+          trigger: sectionRef.current,
+          start: 'top 82%',
+        })
+
+        gsap.from('.contact-reveal', {
+          y: 20,
+          opacity: 0,
+          duration: 0.5,
+          stagger: 0.08,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: {
+            trigger: sectionRef.current,
+            start: 'top 82%',
+            once: true,
+          },
+        })
+
+        const cleanupParallax = registerParallaxOrbs(sectionRef.current)
+
+        return () => {
+          cleanupParallax()
+          splits.forEach((s) => s.revert())
+        }
+      })
+    },
+    { scope: sectionRef }
+  )
+
   async function handleCopyEmail() {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       await navigator.clipboard.writeText(EMAIL)
@@ -69,31 +128,35 @@ export function ContactSection() {
 
   return (
     <section
+      ref={sectionRef}
       id="contact"
       className="relative isolate overflow-hidden bg-[#022c22] py-24 text-[#f9f7f1]"
     >
-      <GlassToaster side="bottom" align="end" />
+      {mounted && <GlassToaster side="bottom" align="end" />}
 
       {/* Organic colour discs so clear glass buttons refract emerald and gold */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <span className="absolute -top-20 left-[18%] size-72 rounded-full bg-[#10b981]/30 blur-2xl" />
-        <span className="absolute -bottom-24 right-[15%] size-80 rounded-full bg-[#c8b273]/30 blur-3xl" />
+        <span data-parallax-speed="0.88" className="absolute -top-20 left-[18%] size-72 rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.3)_0%,transparent_70%)]" />
+        <span data-parallax-speed="1.12" className="absolute -bottom-24 right-[15%] size-80 rounded-full bg-[radial-gradient(circle,rgba(200,178,115,0.28)_0%,transparent_70%)]" />
       </div>
 
       <div className="mx-auto max-w-4xl px-4 text-center sm:px-6">
-        <p className="text-xs font-semibold tracking-[0.18em] text-[#c8b273] uppercase">
+        <p className="contact-reveal text-xs font-semibold tracking-[0.18em] text-[#c8b273] uppercase">
           Connect
         </p>
-        <h2 className="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+        <h2
+          ref={headingRef}
+          className="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-4xl"
+        >
           Let&apos;s build something meaningful.
         </h2>
-        <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-[#f9f7f1]/80 sm:text-lg">
+        <p className="contact-body-scramble mx-auto mt-4 max-w-xl text-base leading-relaxed text-[#f9f7f1]/80 sm:text-lg">
           Always open to research collaboration, mentorship, and thoughtful conversations around
           AI, AgriTech, and Africa&apos;s digital future.
         </p>
 
         {/* Shared Liquid Glass Social Toolbar */}
-        <div className="mt-10 flex justify-center">
+        <div className="contact-reveal mt-10 flex justify-center">
           <GlassButtonGroup size="lg" material="clear" tint={0.38} aria-label="Social channels">
             {SOCIALS.map((social) => (
               <GlassButtonGroupItem key={social.name} asChild>
@@ -111,7 +174,7 @@ export function ContactSection() {
         </div>
 
         {/* Single 48px Action Row: 1 GlassActionButton + 2 GlassButtons separated by 12px */}
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <div className="contact-reveal mt-8 flex flex-wrap items-center justify-center gap-3">
           <GlassActionButton
             size="lg"
             material="tinted"

@@ -1,9 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { ArrowLeft02Icon } from '@hugeicons/core-free-icons'
 import { GlassButton, GlassCard, GlassTabs } from '@/components/liquid-glass'
+import {
+  gsap,
+  MOTION_SAFE_QUERY,
+  scrambleBodyReveal,
+  splitHeadingReveal,
+  SplitText,
+  useGSAP,
+} from '@/lib/gsap'
 
 type CategoryKey = 'all' | 'languages' | 'ai' | 'web' | 'tools'
 
@@ -58,12 +66,15 @@ function TechIconTile({ item }: { item: TechItem }) {
   const [failed, setFailed] = useState(false)
 
   return (
-    <div className="group flex flex-col items-center gap-3 rounded-2xl border border-[#022c22]/10 bg-white p-5 transition-transform duration-200 hover:-translate-y-0.5 hover:border-[#c8b273]">
+    <div className="tech-tile group flex flex-col items-center gap-3 rounded-2xl border border-[#022c22]/10 bg-white p-5 transition-transform duration-200 hover:-translate-y-0.5 hover:border-[#c8b273]">
       {!failed ? (
         <img
           src={item.iconUrl}
           alt={item.name}
+          width={56}
+          height={56}
           loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
           className="h-12 w-12 object-contain transition-transform duration-200 group-hover:scale-110 sm:h-14 sm:w-14"
@@ -82,46 +93,143 @@ function TechIconTile({ item }: { item: TechItem }) {
 
 export function TechStackExplorer() {
   const [category, setCategory] = useState<CategoryKey>('all')
+  const mainRef = useRef<HTMLElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const learningHeadingRef = useRef<HTMLHeadingElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const countRef = useRef<HTMLSpanElement>(null)
+  const prevCountRef = useRef<number>(TECH_ITEMS.length)
 
   const visibleItems =
     category === 'all'
       ? TECH_ITEMS
       : TECH_ITEMS.filter((item) => item.category === category)
 
+  // Header & footer entrance
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia()
+      mm.add(MOTION_SAFE_QUERY, () => {
+        const splits: SplitText[] = []
+
+        if (headingRef.current) {
+          splits.push(
+            ...splitHeadingReveal(headingRef.current, {
+              mode: 'chars',
+              duration: 0.45,
+              stagger: 0.02,
+              fade: false,
+            })
+          )
+        }
+
+        if (learningHeadingRef.current) {
+          splits.push(
+            ...splitHeadingReveal(learningHeadingRef.current, {
+              mode: 'words',
+              trigger: '.learning-card-wrap',
+              start: 'top 86%',
+            })
+          )
+        }
+
+        scrambleBodyReveal('.stack-body-scramble', { delay: 0.1 })
+        scrambleBodyReveal('.learning-body-scramble', {
+          trigger: '.learning-card-wrap',
+          start: 'top 86%',
+        })
+
+        gsap.from('.stack-header-reveal', {
+          y: 10,
+          duration: 0.4,
+          stagger: 0.06,
+          ease: 'power3.out',
+          clearProps: 'transform',
+        })
+
+        return () => splits.forEach((s) => s.revert())
+      })
+    },
+    { scope: mainRef }
+  )
+
+  // Staggered grid reveal & smooth count tween whenever category changes
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia()
+      mm.add(MOTION_SAFE_QUERY, () => {
+        gsap.fromTo(
+          '.tech-tile',
+          { y: 16, scale: 0.96, opacity: 0 },
+          {
+            y: 0,
+            scale: 1,
+            opacity: 1,
+            duration: 0.36,
+            stagger: { amount: 0.28, from: 'start' },
+            ease: 'power2.out',
+            clearProps: 'transform,opacity',
+          }
+        )
+
+        if (countRef.current) {
+          const counter = { val: prevCountRef.current }
+          gsap.to(counter, {
+            val: visibleItems.length,
+            duration: 0.35,
+            ease: 'power2.out',
+            onUpdate: () => {
+              if (countRef.current) {
+                countRef.current.textContent = String(Math.round(counter.val))
+              }
+            },
+          })
+          prevCountRef.current = visibleItems.length
+        }
+      })
+    },
+    { scope: mainRef, dependencies: [category] }
+  )
+
   return (
-    <main className="min-h-screen bg-[#f9f7f1] text-[#022c22]">
+    <main ref={mainRef} className="min-h-screen bg-[#f9f7f1] text-[#022c22]">
       {/* Header Banner */}
       <section className="relative isolate overflow-hidden bg-[#022c22] py-16 text-[#f9f7f1] sm:py-20">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-          <span className="absolute -top-16 left-[12%] size-72 rounded-full bg-[#c8b273]/30 blur-3xl" />
-          <span className="absolute -bottom-20 right-[10%] size-80 rounded-full bg-[#10b981]/30 blur-3xl" />
+          <span className="absolute -top-16 left-[12%] size-72 rounded-full bg-[radial-gradient(circle,rgba(200,178,115,0.28)_0%,transparent_70%)]" />
+          <span className="absolute -bottom-20 right-[10%] size-80 rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.28)_0%,transparent_70%)]" />
         </div>
 
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col items-start justify-between gap-8 md:flex-row md:items-end">
             <div>
-              <p className="text-xs font-semibold tracking-[0.18em] text-[#c8b273] uppercase">
+              <p className="stack-header-reveal text-xs font-semibold tracking-[0.18em] text-[#c8b273] uppercase">
                 Tools &amp; Infrastructure
               </p>
-              <h1 className="mt-3 text-balance text-4xl font-bold tracking-tight sm:text-5xl">
+              <h1
+                ref={headingRef}
+                className="mt-3 text-balance text-4xl font-bold tracking-tight sm:text-5xl"
+              >
                 Tech Stack
               </h1>
-              <p className="mt-3 max-w-2xl text-base text-[#f9f7f1]/80 sm:text-lg">
+              <p className="stack-body-scramble mt-3 max-w-2xl text-base text-[#f9f7f1]/80 sm:text-lg">
                 The languages, machine learning frameworks, APIs, and cloud platforms powering my
                 research and engineering work.
               </p>
             </div>
 
-            <GlassButton
-              asChild
-              size="lg"
-              tint={0.35}
-              className="text-[#f9f7f1] font-semibold whitespace-nowrap shrink-0"
-              icon={<HugeiconsIcon icon={ArrowLeft02Icon} />}
-              iconPosition="start"
-            >
-              <a href="/">Back to Home</a>
-            </GlassButton>
+            <div className="stack-header-reveal">
+              <GlassButton
+                asChild
+                size="lg"
+                tint={0.35}
+                className="text-[#f9f7f1] font-semibold whitespace-nowrap shrink-0"
+                icon={<HugeiconsIcon icon={ArrowLeft02Icon} />}
+                iconPosition="start"
+              >
+                <a href="/">Back to Home</a>
+              </GlassButton>
+            </div>
           </div>
         </div>
       </section>
@@ -147,25 +255,28 @@ export function TechStackExplorer() {
           </div>
 
           <p className="font-mono text-xs font-medium tabular-nums text-[#064e3b]">
-            {visibleItems.length} {visibleItems.length === 1 ? 'technology' : 'technologies'}
+            <span ref={countRef}>{visibleItems.length}</span>{' '}
+            {visibleItems.length === 1 ? 'technology' : 'technologies'}
           </p>
         </div>
 
-        <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        <div ref={gridRef} className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {visibleItems.map((item) => (
             <TechIconTile key={item.name} item={item} />
           ))}
         </div>
 
         {/* Always Learning Footer Card over subtle emerald/gold backdrop */}
-        <div className="relative isolate mt-16 overflow-hidden rounded-3xl bg-[#022c22] p-8 sm:p-10">
+        <div className="learning-card-wrap relative isolate mt-16 overflow-hidden rounded-3xl bg-[#022c22] p-8 sm:p-10">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-            <span className="absolute -top-12 left-12 size-56 rounded-full bg-[#10b981]/35 blur-2xl" />
-            <span className="absolute -bottom-14 right-12 size-56 rounded-full bg-[#c8b273]/30 blur-2xl" />
+            <span className="absolute -top-12 left-12 size-56 rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.34)_0%,transparent_70%)]" />
+            <span className="absolute -bottom-14 right-12 size-56 rounded-full bg-[radial-gradient(circle,rgba(200,178,115,0.28)_0%,transparent_70%)]" />
           </div>
           <GlassCard tint={0.52} blur={4} className="rounded-2xl p-6 text-center text-[#f9f7f1] sm:p-8">
-            <h2 className="text-2xl font-bold text-[#c8b273]">Always Learning</h2>
-            <p className="mx-auto mt-3 max-w-2xl text-base leading-relaxed text-[#f9f7f1]/85">
+            <h2 ref={learningHeadingRef} className="text-2xl font-bold text-[#c8b273]">
+              Always Learning
+            </h2>
+            <p className="learning-body-scramble mx-auto mt-3 max-w-2xl text-base leading-relaxed text-[#f9f7f1]/85">
               This stack continues to evolve as research challenges grow. Each tool represents a
               step toward building impactful solutions for Africa and beyond.
             </p>

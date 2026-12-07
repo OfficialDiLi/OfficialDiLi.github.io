@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { ArrowRight02Icon, ArrowUpRight01Icon } from '@hugeicons/core-free-icons'
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
@@ -18,6 +18,15 @@ import {
   GlassDialogFooter,
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog'
+import {
+  gsap,
+  MOTION_SAFE_QUERY,
+  registerParallaxOrbs,
+  scrambleBodyReveal,
+  splitHeadingReveal,
+  SplitText,
+  useGSAP,
+} from '@/lib/gsap'
 
 type Initiative = {
   id: string
@@ -113,29 +122,153 @@ const BEYOND_CODE = [
 
 export function FocusAndDialog() {
   const [activeInitiative, setActiveInitiative] = useState<Initiative | null>(null)
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const focusHeadingRef = useRef<HTMLHeadingElement>(null)
+  const beyondHeadingRef = useRef<HTMLHeadingElement>(null)
+  const faqHeadingRef = useRef<HTMLHeadingElement>(null)
+
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia()
+      mm.add(MOTION_SAFE_QUERY, () => {
+        gsap.from('.focus-header', {
+          y: 22,
+          opacity: 0,
+          duration: 0.55,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: {
+            trigger: '#projects',
+            start: 'top 82%',
+            once: true,
+          },
+        })
+
+        gsap.from('.focus-card-wrap', {
+          y: 24,
+          opacity: 0,
+          duration: 0.5,
+          stagger: 0.09,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: {
+            trigger: '.focus-grid',
+            start: 'top 84%',
+            once: true,
+          },
+        })
+
+        gsap.from('.beyond-row', {
+          x: -16,
+          opacity: 0,
+          duration: 0.42,
+          stagger: 0.06,
+          ease: 'power2.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: {
+            trigger: '.beyond-list',
+            start: 'top 84%',
+            once: true,
+          },
+        })
+
+        const splits: SplitText[] = []
+        ;[
+          { el: focusHeadingRef.current, trigger: '#projects' },
+          { el: beyondHeadingRef.current, trigger: '.beyond-list' },
+          { el: faqHeadingRef.current, trigger: '.faq-panel' },
+        ].forEach(({ el, trigger }) => {
+          if (!el) return
+          splits.push(
+            ...splitHeadingReveal(el, {
+              mode: 'words',
+              trigger,
+              start: 'top 84%',
+            })
+          )
+        })
+
+        splits.push(
+          ...splitHeadingReveal('.focus-card-heading', {
+            mode: 'words',
+            trigger: '.focus-grid',
+            start: 'top 84%',
+            stagger: 0.03,
+          }),
+          ...splitHeadingReveal('.beyond-heading', {
+            mode: 'words',
+            trigger: '.beyond-list',
+            start: 'top 84%',
+            stagger: 0.03,
+          })
+        )
+
+        scrambleBodyReveal('.focus-lead-scramble', {
+          trigger: '#projects',
+          start: 'top 82%',
+        })
+
+        scrambleBodyReveal('.focus-card-scramble', {
+          trigger: '.focus-grid',
+          start: 'top 84%',
+          staggerDelay: 0.07,
+        })
+
+        scrambleBodyReveal('.beyond-scramble', {
+          trigger: '.beyond-list',
+          start: 'top 84%',
+          staggerDelay: 0.06,
+        })
+
+        gsap.from('.faq-panel', {
+          y: 20,
+          opacity: 0,
+          duration: 0.5,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: {
+            trigger: '.faq-panel',
+            start: 'top 84%',
+            once: true,
+          },
+        })
+
+        const cleanupParallax = registerParallaxOrbs(wrapperRef.current)
+
+        return () => {
+          cleanupParallax()
+          splits.forEach((s) => s.revert())
+        }
+      })
+    },
+    { scope: wrapperRef }
+  )
 
   return (
-    <>
+    <div ref={wrapperRef}>
       {/* Current Focus Section */}
       <section
         id="projects"
         className="relative isolate overflow-hidden bg-[#022c22] py-24 text-[#f9f7f1]"
       >
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-          <span className="absolute top-12 right-[10%] size-80 rounded-full bg-[#c8b273]/25 blur-3xl" />
-          <span className="absolute -bottom-20 left-[12%] size-96 rounded-full bg-[#10b981]/30 blur-3xl" />
+          <span data-parallax-speed="0.88" className="absolute top-12 right-[10%] size-80 rounded-full bg-[radial-gradient(circle,rgba(200,178,115,0.25)_0%,transparent_70%)]" />
+          <span data-parallax-speed="1.12" className="absolute -bottom-20 left-[12%] size-96 rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.28)_0%,transparent_70%)]" />
         </div>
 
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+          <div className="focus-header flex flex-col justify-between gap-6 md:flex-row md:items-end">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold tracking-[0.18em] text-[#c8b273] uppercase">
                 Initiatives
               </p>
-              <h2 className="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+              <h2
+                ref={focusHeadingRef}
+                className="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-4xl"
+              >
                 Current Focus
               </h2>
-              <p className="mt-3 text-base leading-relaxed text-[#f9f7f1]/80">
+              <p className="focus-lead-scramble mt-3 text-base leading-relaxed text-[#f9f7f1]/80">
                 Deep in research and engineering across four connected tracks. Select any
                 initiative to inspect its scope and objectives.
               </p>
@@ -158,40 +291,41 @@ export function FocusAndDialog() {
             </GlassButton>
           </div>
 
-          <div className="mt-12 grid gap-6 sm:grid-cols-2">
+          <div className="focus-grid mt-12 grid gap-6 sm:grid-cols-2">
             {INITIATIVES.map((item) => (
-              <GlassCard
-                key={item.id}
-                tint={0.55}
-                blur={3}
-                className="flex flex-col justify-between rounded-3xl p-7 text-[#f9f7f1]"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="font-mono text-xs font-semibold tabular-nums text-[#c8b273]">
-                      {item.index}
-                    </span>
-                    <span className="text-xs text-[#f9f7f1]/65">{item.scope}</span>
+              <div key={item.id} className="focus-card-wrap">
+                <GlassCard
+                  tint={0.55}
+                  blur={3}
+                  className="flex h-full flex-col justify-between rounded-3xl p-7 text-[#f9f7f1]"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="font-mono text-xs font-semibold tabular-nums text-[#c8b273]">
+                        {item.index}
+                      </span>
+                      <span className="text-xs text-[#f9f7f1]/65">{item.scope}</span>
+                    </div>
+                    <h3 className="focus-card-heading mt-3 text-xl font-bold">{item.title}</h3>
+                    <p className="focus-card-scramble mt-2.5 text-sm leading-relaxed text-[#f9f7f1]/85">
+                      {item.summary}
+                    </p>
                   </div>
-                  <h3 className="mt-3 text-xl font-bold">{item.title}</h3>
-                  <p className="mt-2.5 text-sm leading-relaxed text-[#f9f7f1]/85">
-                    {item.summary}
-                  </p>
-                </div>
 
-                <div className="mt-6 pt-4">
-                  <GlassButton
-                    type="button"
-                    size="md"
-                    tint={0.28}
-                    className="text-[#f9f7f1] font-semibold"
-                    icon={<HugeiconsIcon icon={ArrowRight02Icon} />}
-                    onClick={() => setActiveInitiative(item)}
-                  >
-                    Inspect Scope
-                  </GlassButton>
-                </div>
-              </GlassCard>
+                  <div className="mt-6 pt-4">
+                    <GlassButton
+                      type="button"
+                      size="md"
+                      tint={0.28}
+                      className="text-[#f9f7f1] font-semibold"
+                      icon={<HugeiconsIcon icon={ArrowRight02Icon} />}
+                      onClick={() => setActiveInitiative(item)}
+                    >
+                      Inspect Scope
+                    </GlassButton>
+                  </div>
+                </GlassCard>
+              </div>
             ))}
           </div>
         </div>
@@ -254,8 +388,8 @@ export function FocusAndDialog() {
       {/* Beyond Code & Research FAQ (GlassAccordion) */}
       <section className="relative isolate overflow-hidden bg-[#f9f7f1] py-24 text-[#022c22]">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-          <span className="absolute top-16 left-[10%] size-72 rounded-full bg-[#c8b273]/25 blur-3xl" />
-          <span className="absolute bottom-10 right-[12%] size-80 rounded-full bg-[#10b981]/15 blur-3xl" />
+          <span data-parallax-speed="0.9" className="absolute top-16 left-[10%] size-72 rounded-full bg-[radial-gradient(circle,rgba(200,178,115,0.25)_0%,transparent_70%)]" />
+          <span data-parallax-speed="1.1" className="absolute bottom-10 right-[12%] size-80 rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.16)_0%,transparent_70%)]" />
         </div>
 
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
@@ -264,30 +398,36 @@ export function FocusAndDialog() {
               <p className="text-xs font-semibold tracking-[0.18em] text-[#064e3b] uppercase">
                 Beyond Code
               </p>
-              <h2 className="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+              <h2
+                ref={beyondHeadingRef}
+                className="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-4xl"
+              >
                 Curiosities outside the terminal.
               </h2>
 
-              <div className="mt-8 divide-y divide-[#022c22]/12 border-y border-[#022c22]/12">
+              <div className="beyond-list mt-8 divide-y divide-[#022c22]/12 border-y border-[#022c22]/12">
                 {BEYOND_CODE.map((item) => (
-                  <div key={item.number} className="grid grid-cols-[2.5rem_1fr] gap-4 py-4">
+                  <div key={item.number} className="beyond-row grid grid-cols-[2.5rem_1fr] gap-4 py-4">
                     <span className="font-mono text-xs font-semibold tabular-nums text-[#064e3b] pt-1">
                       {item.number}
                     </span>
                     <div>
-                      <h3 className="text-base font-semibold text-[#022c22]">{item.title}</h3>
-                      <p className="mt-1 text-sm text-[#022c22]/75">{item.note}</p>
+                      <h3 className="beyond-heading text-base font-semibold text-[#022c22]">{item.title}</h3>
+                      <p className="beyond-scramble mt-1 text-sm text-[#022c22]/75">{item.note}</p>
                     </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="lg:col-span-6">
+            <div className="faq-panel lg:col-span-6">
               <p className="text-xs font-semibold tracking-[0.18em] text-[#064e3b] uppercase">
                 Perspectives
               </p>
-              <h2 className="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+              <h2
+                ref={faqHeadingRef}
+                className="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-4xl"
+              >
                 Questions &amp; Principles
               </h2>
 
@@ -331,6 +471,6 @@ export function FocusAndDialog() {
           </div>
         </div>
       </section>
-    </>
+    </div>
   )
 }
