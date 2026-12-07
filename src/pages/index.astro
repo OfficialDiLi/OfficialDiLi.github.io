@@ -3,15 +3,13 @@ import Layout from '../layouts/Layout.astro'
 import { HeroSection } from '@/components/portfolio/HeroSection'
 import { VisionAndJourney } from '@/components/portfolio/VisionAndJourney'
 import { FocusAndDialog } from '@/components/portfolio/FocusAndDialog'
-import { Projects } from '@/components/portfolio/Projects'
 import { ContactSection } from '@/components/portfolio/ContactSection'
 ---
-<Layout title="Yahaya Minkail Ibrahim | AI Aesthetic & DiLi">
+<Layout title="Yahaya Minkail Ibrahim | AI Researcher & DiLi">
   <main>
     <HeroSection client:load />
     <VisionAndJourney client:load />
     <FocusAndDialog client:load />
-    <Projects client:visible />
     <ContactSection client:load />
   </main>
 </Layout>
