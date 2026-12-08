@@ -9,11 +9,9 @@ import {
   NewTwitterIcon,
 } from '@hugeicons/core-free-icons'
 import {
-  GlassBadge,
   GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
-  GlassCard,
 } from '@/components/liquid-glass'
 import {
   gsap,
@@ -23,6 +21,7 @@ import {
   SplitText,
   useGSAP,
 } from '@/lib/gsap'
+import { HeroAsciiLightField } from './HeroAsciiLightField'
 
 const ROLES = [
   'Software Engineer & Aspiring Researcher',
@@ -34,7 +33,6 @@ const ROLES = [
 
 export function HeroSection() {
   const [roleIndex, setRoleIndex] = useState(0)
-  const [imgFailed, setImgFailed] = useState(false)
 
   const sectionRef = useRef<HTMLElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -77,21 +75,14 @@ export function HeroSection() {
             clearProps: 'transform',
           },
           0
-        ).from(
-          '.hero-portrait-stage',
-          {
-            y: 12,
-            scale: 0.99,
-            duration: 0.45,
-            clearProps: 'transform',
-          },
-          0.05
         )
 
         // Smooth 60fps pointer parallax using gsap.quickTo
         const section = sectionRef.current
         if (!section || !orbOneRef.current || !orbTwoRef.current || !orbThreeRef.current) {
-          return
+          return () => {
+            titleSplits.forEach((s) => s.revert())
+          }
         }
 
         const x1 = gsap.quickTo(orbOneRef.current, 'x', { duration: 0.7, ease: 'power3.out' })
@@ -153,15 +144,15 @@ export function HeroSection() {
       ref={sectionRef}
       className="relative isolate overflow-hidden bg-[#f9f7f1] text-[#022c22]"
     >
-      {/* Organic ambient colour fields behind glass controls using zero-blur radial gradients */}
+      {/* Organic ambient colour fields behind clear Liquid Glass controls */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <div
           ref={orbOneRef}
-          className="absolute -top-32 left-[6%] size-[28rem] rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.22)_0%,transparent_70%)]"
+          className="absolute -top-32 left-[8%] size-[28rem] rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.22)_0%,transparent_70%)]"
         />
         <div
           ref={orbTwoRef}
-          className="absolute top-20 right-[8%] size-[24rem] rounded-full bg-[radial-gradient(circle,rgba(200,178,115,0.3)_0%,transparent_70%)]"
+          className="absolute top-12 right-[8%] size-[26rem] rounded-full bg-[radial-gradient(circle,rgba(200,178,115,0.32)_0%,transparent_70%)]"
         />
         <div
           ref={orbThreeRef}
@@ -169,154 +160,103 @@ export function HeroSection() {
         />
       </div>
 
-      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-        <div className="grid items-stretch gap-12 lg:grid-cols-12 lg:gap-14">
-          {/* Left Column: Editorial Typographic Hierarchy */}
-          <div className="order-2 flex flex-col justify-center space-y-6 text-center lg:order-1 lg:col-span-7 lg:text-left">
-            <p className="hero-reveal text-xs font-semibold tracking-[0.18em] text-[#064e3b] uppercase">
-              Computational Researcher · Nigeria · DiLi
-            </p>
+      {/* Zero-dependency WebGL2 GLSL Drifting ASCII Light Field */}
+      <HeroAsciiLightField containerRef={sectionRef} />
 
-            <h1
-              ref={titleRef}
-              className="text-balance text-4xl font-bold tracking-tight text-[#022c22] sm:text-5xl lg:text-6xl lg:leading-[1.06]"
+      {/* Portrait picture commented out per request:
+      <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-[#043d30]">
+        <img
+          src="/profile-800.webp"
+          srcSet="/profile-480.webp 480w, /profile-800.webp 720w"
+          sizes="(max-width: 640px) 85vw, 408px"
+          width={720}
+          height={1080}
+          alt="Yahaya Minkail Ibrahim"
+          className="h-full w-full object-cover object-top"
+        />
+      </div>
+      */}
+
+      <div className="mx-auto max-w-5xl px-4 py-24 sm:px-6 sm:py-32 lg:px-8 lg:py-36">
+        <div className="flex flex-col items-center space-y-6 text-center">
+          <p className="hero-reveal font-mono text-xs font-medium tracking-wide text-[#064e3b]">
+            Computational Researcher · Nigeria · DiLi
+          </p>
+
+          <h1
+            ref={titleRef}
+            className="text-balance text-4xl font-bold tracking-tight text-[#022c22] sm:text-6xl lg:text-[4.5rem] lg:leading-[1.04]"
+          >
+            Yahaya Minkail{' '}
+            <span className="font-serif font-normal italic text-[#064e3b]">Ibrahim</span>
+          </h1>
+
+          <p
+            ref={roleRef}
+            aria-live="polite"
+            className="hero-reveal min-h-8 text-lg font-medium text-[#064e3b] sm:text-2xl"
+          >
+            {ROLES[roleIndex]}
+          </p>
+
+          <p className="hero-reveal hero-body-scramble mx-auto max-w-[58ch] text-base leading-relaxed text-[#022c22]/80 sm:text-lg">
+            Pioneer of DiLi — harmonizing physical living with digital intelligence through
+            foundational AI research, AgriTech systems, and African indigenous language technology.
+          </p>
+
+          {/* Primary 48px Glass Control Row */}
+          <div className="hero-reveal flex flex-wrap items-center justify-center gap-3 pt-3">
+            <GlassButton
+              asChild
+              size="lg"
+              material="tinted"
+              className="bg-[#022c22] text-[#f9f7f1] font-semibold whitespace-nowrap shrink-0"
+              icon={<HugeiconsIcon icon={ArrowRight02Icon} />}
             >
-              Yahaya Minkail{' '}
-              <span className="font-serif font-normal italic text-[#064e3b]">Ibrahim</span>
-            </h1>
+              <a href="#vision">Discover DiLi</a>
+            </GlassButton>
 
-            <p
-              ref={roleRef}
-              aria-live="polite"
-              className="hero-reveal min-h-8 text-lg font-medium text-[#064e3b] sm:text-xl"
+            <GlassButton
+              asChild
+              size="lg"
+              tint={0.38}
+              className="font-semibold text-[#022c22] whitespace-nowrap shrink-0"
             >
-              {ROLES[roleIndex]}
-            </p>
+              <a href="#contact">Get in Touch</a>
+            </GlassButton>
 
-            <p className="hero-reveal hero-body-scramble mx-auto max-w-2xl text-base leading-relaxed text-[#022c22]/80 sm:text-lg lg:mx-0">
-              Pioneer of DiLi — harmonizing physical living with digital intelligence through foundational AI research, AgriTech systems, and African indigenous language technology.
-            </p>
-
-            {/* Primary 48px Glass Control Row (12px gaps, consistent lg size) */}
-            <div className="hero-reveal flex flex-wrap items-center justify-center gap-3 pt-2 lg:justify-start">
-              <GlassButton
-                asChild
-                size="lg"
-                material="tinted"
-                className="bg-[#022c22] text-[#f9f7f1] font-semibold whitespace-nowrap shrink-0"
-                icon={<HugeiconsIcon icon={ArrowRight02Icon} />}
-              >
-                <a href="#vision">Discover DiLi</a>
-              </GlassButton>
-
-              <GlassButton
-                asChild
-                size="lg"
-                tint={0.42}
-                className="font-semibold text-[#022c22] whitespace-nowrap shrink-0"
-              >
-                <a href="#contact">Get in Touch</a>
-              </GlassButton>
-
-              <GlassButtonGroup size="lg" material="clear" tint={0.45} aria-label="Social profiles">
-                <GlassButtonGroupItem asChild>
-                  <a
-                    href="https://github.com/OfficialDiLi"
-                    target="_blank"
-                    rel="me noopener noreferrer"
-                    aria-label="GitHub"
-                  >
-                    <HugeiconsIcon icon={GithubIcon} />
-                  </a>
-                </GlassButtonGroupItem>
-                <GlassButtonGroupItem asChild>
-                  <a
-                    href="https://x.com/0fficialDiLi"
-                    target="_blank"
-                    rel="me noopener noreferrer"
-                    aria-label="X (Twitter)"
-                  >
-                    <HugeiconsIcon icon={NewTwitterIcon} />
-                  </a>
-                </GlassButtonGroupItem>
-                <GlassButtonGroupItem asChild>
-                  <a
-                    href="https://www.linkedin.com/in/yahayadili"
-                    target="_blank"
-                    rel="me noopener noreferrer"
-                    aria-label="LinkedIn"
-                  >
-                    <HugeiconsIcon icon={Linkedin02Icon} />
-                  </a>
-                </GlassButtonGroupItem>
-              </GlassButtonGroup>
-            </div>
-          </div>
-
-          {/* Right Column: Portrait Stage with Real Colour Backdrop for Liquid Glass Refraction */}
-          <div className="hero-portrait-stage order-1 flex items-center justify-center lg:order-2 lg:col-span-5">
-            <div className="relative isolate w-full max-w-md overflow-hidden rounded-[2rem] bg-[#022c22] p-5 shadow-xl">
-              {/* Crisp colour shapes inside portrait frame so GlassCard and GlassBadge bend them */}
-              <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-                <span className="portrait-orb-a absolute -top-12 -right-10 size-52 rounded-full bg-[#c8b273]" />
-                <span className="portrait-orb-b absolute -bottom-16 -left-12 size-60 rounded-full bg-[#10b981]" />
-                <span className="absolute top-1/2 left-1/2 size-44 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#064e3b]" />
-              </div>
-
-              <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-[#043d30]">
-                {!imgFailed ? (
-                  <img
-                    src="/profile-800.webp"
-                    srcSet="/profile-480.webp 480w, /profile-800.webp 720w"
-                    sizes="(max-width: 640px) 85vw, 408px"
-                    width={720}
-                    height={1080}
-                    fetchPriority="high"
-                    loading="eager"
-                    decoding="async"
-                    alt="Yahaya Minkail Ibrahim"
-                    referrerPolicy="no-referrer"
-                    onError={() => setImgFailed(true)}
-                    className="h-full w-full object-cover object-top"
-                  />
-                ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#022c22] via-[#064e3b] to-[#c8b273]/40 p-6 text-center text-[#f9f7f1]">
-                    <span className="font-serif text-5xl font-bold tracking-tight text-[#c8b273]">
-                      YM
-                    </span>
-                    <span className="mt-2 text-sm font-medium text-[#f9f7f1]/80">
-                      Yahaya Minkail Ibrahim
-                    </span>
-                  </div>
-                )}
-
-                <GlassBadge
-                  tint={0.9}
-                  className="absolute top-4 right-4 bg-[#c8b273] text-[#022c22] font-semibold"
-                  dotColor="#022c22"
+            <GlassButtonGroup size="lg" material="clear" tint={0.45} aria-label="Social profiles">
+              <GlassButtonGroupItem asChild>
+                <a
+                  href="https://github.com/OfficialDiLi"
+                  target="_blank"
+                  rel="me noopener noreferrer"
+                  aria-label="GitHub"
                 >
-                  DiLi
-                </GlassBadge>
-              </div>
-
-              <GlassCard
-                tint={0.68}
-                blur={4}
-                className="mt-4 rounded-2xl px-4 py-3.5 text-[#f9f7f1]"
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold">Smarter Living Phygitally</p>
-                    <p className="truncate text-xs opacity-75">
-                      AI Research · AgriTech · Indigenous NLP
-                    </p>
-                  </div>
-                  <span className="font-mono text-xs font-medium tabular-nums text-[#c8b273] shrink-0">
-                    NG
-                  </span>
-                </div>
-              </GlassCard>
-            </div>
+                  <HugeiconsIcon icon={GithubIcon} />
+                </a>
+              </GlassButtonGroupItem>
+              <GlassButtonGroupItem asChild>
+                <a
+                  href="https://x.com/0fficialDiLi"
+                  target="_blank"
+                  rel="me noopener noreferrer"
+                  aria-label="X (Twitter)"
+                >
+                  <HugeiconsIcon icon={NewTwitterIcon} />
+                </a>
+              </GlassButtonGroupItem>
+              <GlassButtonGroupItem asChild>
+                <a
+                  href="https://www.linkedin.com/in/yahayadili"
+                  target="_blank"
+                  rel="me noopener noreferrer"
+                  aria-label="LinkedIn"
+                >
+                  <HugeiconsIcon icon={Linkedin02Icon} />
+                </a>
+              </GlassButtonGroupItem>
+            </GlassButtonGroup>
           </div>
         </div>
       </div>

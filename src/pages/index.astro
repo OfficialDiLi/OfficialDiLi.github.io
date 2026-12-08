@@ -2,13 +2,15 @@
 import Layout from '../layouts/Layout.astro'
 import { HeroSection } from '@/components/portfolio/HeroSection'
 import { VisionAndJourney } from '@/components/portfolio/VisionAndJourney'
+import { ProjectsSection } from '@/components/portfolio/ProjectsSection'
 import { FocusAndDialog } from '@/components/portfolio/FocusAndDialog'
 import { ContactSection } from '@/components/portfolio/ContactSection'
 ---
-<Layout title="Yahaya Minkail Ibrahim | AI Researcher & DiLi" preloadHero={true}>
+<Layout title="Yahaya Minkail Ibrahim | AI Researcher & DiLi" preloadHero={false}>
   <main>
     <HeroSection client:idle />
     <VisionAndJourney client:visible={{ rootMargin: '250px' }} />
+    <ProjectsSection client:visible={{ rootMargin: '250px' }} />
     <FocusAndDialog client:visible={{ rootMargin: '250px' }} />
     <ContactSection client:visible={{ rootMargin: '250px' }} />
   </main>

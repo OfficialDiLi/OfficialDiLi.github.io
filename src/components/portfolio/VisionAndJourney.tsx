@@ -196,21 +196,11 @@ export function VisionAndJourney() {
           })
         )
 
-        scrambleBodyReveal('.vision-lead-scramble', {
-          trigger: '#vision',
-          start: 'top 82%',
-        })
+        scrambleBodyReveal('.vision-lead-scramble', { trigger: 'self' })
 
-        scrambleBodyReveal('.vision-card-scramble', {
-          trigger: tabContentRef.current,
-          start: 'top 85%',
-          staggerDelay: 0.06,
-        })
+        scrambleBodyReveal('.vision-card-scramble', { trigger: 'self' })
 
-        scrambleBodyReveal('.about-lead-scramble', {
-          trigger: '#about',
-          start: 'top 82%',
-        })
+        scrambleBodyReveal('.about-lead-scramble', { trigger: 'self' })
 
         gsap.from('.about-row', {
           x: -18,
@@ -226,11 +216,7 @@ export function VisionAndJourney() {
           },
         })
 
-        scrambleBodyReveal('.about-row-scramble', {
-          trigger: '.about-list',
-          start: 'top 85%',
-          staggerDelay: 0.06,
-        })
+        scrambleBodyReveal('.about-row-scramble', { trigger: 'self' })
 
         const cleanupParallax = registerParallaxOrbs(wrapperRef.current)
 
@@ -327,9 +313,9 @@ export function VisionAndJourney() {
               <div className="grid gap-6 lg:grid-cols-12">
                 <div className="vision-tab-card lg:col-span-5">
                   <GlassCard
-                    tint={0.55}
-                    blur={4}
-                    className="flex h-full flex-col justify-between rounded-3xl p-8 text-[#f9f7f1]"
+                    tint={0}
+                    blur={3}
+                    className="flex h-full flex-col justify-between rounded-3xl border-white/25 p-8 text-[#f9f7f1]"
                   >
                     <div>
                       <p className="text-xs font-semibold tracking-[0.16em] text-[#c8b273] uppercase">
@@ -353,9 +339,9 @@ export function VisionAndJourney() {
                   {FOCUS_PILLARS.map((item) => (
                     <div key={item.index} className="vision-tab-card">
                       <GlassCard
-                        tint={0.5}
+                        tint={0}
                         blur={3}
-                        className="h-full rounded-2xl p-6 text-[#f9f7f1]"
+                        className="h-full rounded-2xl border-white/25 p-6 text-[#f9f7f1]"
                       >
                         <span className="font-mono text-xs font-semibold tabular-nums text-[#c8b273]">
                           {item.index}
@@ -376,9 +362,9 @@ export function VisionAndJourney() {
                 {AI_PILLARS.map((pillar) => (
                   <div key={pillar.index} className="vision-tab-card">
                     <GlassCard
-                      tint={0.52}
+                      tint={0}
                       blur={3}
-                      className="h-full rounded-2xl p-6 text-[#f9f7f1]"
+                      className="h-full rounded-2xl border-white/25 p-6 text-[#f9f7f1]"
                     >
                       <span className="font-mono text-xs font-semibold tabular-nums text-[#c8b273]">
                         {pillar.index}
@@ -399,9 +385,9 @@ export function VisionAndJourney() {
                   {NOW_ITEMS.map((item, idx) => (
                     <div key={item.label} className="vision-tab-card">
                       <GlassCard
-                        tint={0.55}
+                        tint={0}
                         blur={3}
-                        className="h-full rounded-2xl p-6 text-[#f9f7f1]"
+                        className="h-full rounded-2xl border-white/25 p-6 text-[#f9f7f1]"
                       >
                         <span className="font-mono text-xs font-semibold tabular-nums text-[#c8b273]">
                           0{idx + 1}
@@ -416,11 +402,12 @@ export function VisionAndJourney() {
                 </div>
                 <div className="vision-tab-card">
                   <GlassCard
-                    material="tinted"
-                    className="rounded-2xl bg-[#c8b273]/90 px-6 py-5 text-center text-[#022c22]"
+                    tint={0}
+                    blur={3}
+                    className="rounded-2xl border-white/25 px-6 py-5 text-center text-[#f9f7f1]"
                   >
                     <p className="vision-card-scramble text-base font-medium">
-                      Core conviction: Africa&apos;s next defining leap will be built in code, data, and indigenous context—and I am committed to helping engineer it.
+                      <span className="font-semibold text-[#c8b273]">Core conviction:</span> Africa&apos;s next defining leap will be built in code, data, and indigenous context—and I am committed to helping engineer it.
                     </p>
                   </GlassCard>
                 </div>

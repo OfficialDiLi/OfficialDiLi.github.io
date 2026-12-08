@@ -138,7 +138,7 @@ export function FocusAndDialog() {
           ease: 'power3.out',
           clearProps: 'transform,opacity',
           scrollTrigger: {
-            trigger: '#projects',
+            trigger: '#focus',
             start: 'top 82%',
             once: true,
           },
@@ -174,7 +174,7 @@ export function FocusAndDialog() {
 
         const splits: SplitText[] = []
         ;[
-          { el: focusHeadingRef.current, trigger: '#projects' },
+          { el: focusHeadingRef.current, trigger: '#focus' },
           { el: beyondHeadingRef.current, trigger: '.beyond-list' },
           { el: faqHeadingRef.current, trigger: '.faq-panel' },
         ].forEach(({ el, trigger }) => {
@@ -203,22 +203,11 @@ export function FocusAndDialog() {
           })
         )
 
-        scrambleBodyReveal('.focus-lead-scramble', {
-          trigger: '#projects',
-          start: 'top 82%',
-        })
+        scrambleBodyReveal('.focus-lead-scramble', { trigger: 'self' })
 
-        scrambleBodyReveal('.focus-card-scramble', {
-          trigger: '.focus-grid',
-          start: 'top 84%',
-          staggerDelay: 0.07,
-        })
+        scrambleBodyReveal('.focus-card-scramble', { trigger: 'self' })
 
-        scrambleBodyReveal('.beyond-scramble', {
-          trigger: '.beyond-list',
-          start: 'top 84%',
-          staggerDelay: 0.06,
-        })
+        scrambleBodyReveal('.beyond-scramble', { trigger: 'self' })
 
         gsap.from('.faq-panel', {
           y: 20,
@@ -248,7 +237,7 @@ export function FocusAndDialog() {
     <div ref={wrapperRef}>
       {/* Current Focus Section */}
       <section
-        id="projects"
+        id="focus"
         className="relative isolate overflow-hidden bg-[#022c22] py-24 text-[#f9f7f1]"
       >
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
@@ -295,9 +284,9 @@ export function FocusAndDialog() {
             {INITIATIVES.map((item) => (
               <div key={item.id} className="focus-card-wrap">
                 <GlassCard
-                  tint={0.55}
+                  tint={0}
                   blur={3}
-                  className="flex h-full flex-col justify-between rounded-3xl p-7 text-[#f9f7f1]"
+                  className="flex h-full flex-col justify-between rounded-3xl border-white/25 p-7 text-[#f9f7f1]"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-4">

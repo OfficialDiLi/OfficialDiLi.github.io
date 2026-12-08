@@ -1,4 +1,5 @@
 import gsap from 'gsap'
+import { Flip } from 'gsap/Flip'
 import { ScrambleTextPlugin } from 'gsap/ScrambleTextPlugin'
 import { ScrollSmoother } from 'gsap/ScrollSmoother'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
@@ -7,6 +8,7 @@ import { useGSAP } from '@gsap/react'
 
 if (typeof window !== 'undefined') {
   gsap.registerPlugin(
+    Flip,
     ScrollTrigger,
     ScrollSmoother,
     SplitText,
@@ -112,20 +114,36 @@ export function splitHeadingReveal(
   return splits
 }
 
+let refreshTimer: number | null = null
+
+function scheduleScrollTriggerRefresh() {
+  if (typeof window === 'undefined') return
+  if (refreshTimer !== null) {
+    window.clearTimeout(refreshTimer)
+  }
+  refreshTimer = window.setTimeout(() => {
+    refreshTimer = null
+    ScrollTrigger.refresh()
+  }, 60)
+}
+
 /**
  * Applies GSAP ScrambleText to section and card body paragraphs while keeping
  * layout height stable (tweenLength: false) and caching the clean original text.
+ * Triggers whenever elements scroll into view in either direction (onEnter / onEnterBack).
  */
 export function scrambleBodyReveal(
   targets: gsap.DOMTarget,
   options?: {
-    trigger?: gsap.DOMTarget | 'self'
+    trigger?: gsap.DOMTarget | 'self' | false
     start?: string
+    end?: string
     delay?: number
     staggerDelay?: number
   }
 ) {
   const elements = gsap.utils.toArray<HTMLElement>(targets)
+  const useScrollTrigger = options?.trigger !== false
 
   elements.forEach((el, index) => {
     const original = el.dataset.scrambleOriginal ?? el.textContent ?? ''
@@ -133,7 +151,11 @@ export function scrambleBodyReveal(
     el.dataset.scrambleOriginal = original
 
     const duration = Math.min(1.05, Math.max(0.55, original.length * 0.009))
-    const delay = (options?.delay ?? 0) + index * (options?.staggerDelay ?? 0.05)
+    const triggerTarget =
+      options?.trigger && options.trigger !== 'self' ? options.trigger : el
+    const delay =
+      (options?.delay ?? 0) +
+      (triggerTarget === el ? 0 : index * (options?.staggerDelay ?? 0.04))
 
     gsap.to(el, {
       duration,
@@ -146,15 +168,27 @@ export function scrambleBodyReveal(
         revealDelay: 0.08,
         tweenLength: false,
       },
-      scrollTrigger: options?.trigger
+      scrollTrigger: useScrollTrigger
         ? {
-            trigger: options.trigger === 'self' ? el : options.trigger,
-            start: options.start ?? 'top 88%',
-            once: true,
+            trigger: triggerTarget,
+            start: options?.start ?? 'top 92%',
+            end: options?.end ?? 'bottom 8%',
+            toggleActions: 'restart none restart none',
+            invalidateOnRefresh: true,
+            onLeave: (self) => {
+              self.animation?.progress(1)
+            },
+            onLeaveBack: (self) => {
+              self.animation?.progress(1)
+            },
           }
         : undefined,
     })
   })
+
+  if (useScrollTrigger && elements.length > 0) {
+    scheduleScrollTriggerRefresh()
+  }
 }
 
-export { gsap, ScrambleTextPlugin, ScrollSmoother, ScrollTrigger, SplitText, useGSAP }
+export { Flip, gsap, ScrambleTextPlugin, ScrollSmoother, ScrollTrigger, SplitText, useGSAP }

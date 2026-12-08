@@ -66,7 +66,17 @@ function TechIconTile({ item }: { item: TechItem }) {
   const [failed, setFailed] = useState(false)
 
   return (
-    <div className="tech-tile group flex flex-col items-center gap-3 rounded-2xl border border-[#022c22]/10 bg-white p-5 transition-transform duration-200 hover:-translate-y-0.5 hover:border-[#c8b273]">
+    <GlassCard
+      tint={0}
+      blur={2}
+      optics={{
+        borderColor: '#022c22',
+        borderAlpha: 0.14,
+        outlineColor: '#ffffff',
+        outlineAlpha: 0.5,
+      }}
+      className="tech-tile group flex flex-col items-center gap-3 rounded-2xl border-[#022c22]/15 p-5 text-[#022c22] transition-transform duration-200 hover:-translate-y-0.5 hover:border-[#c8b273]"
+    >
       {!failed ? (
         <img
           src={item.iconUrl}
@@ -87,7 +97,7 @@ function TechIconTile({ item }: { item: TechItem }) {
       <span className="text-center text-xs font-semibold text-[#022c22] sm:text-sm">
         {item.name}
       </span>
-    </div>
+    </GlassCard>
   )
 }
 
@@ -133,11 +143,8 @@ export function TechStackExplorer() {
           )
         }
 
-        scrambleBodyReveal('.stack-body-scramble', { delay: 0.1 })
-        scrambleBodyReveal('.learning-body-scramble', {
-          trigger: '.learning-card-wrap',
-          start: 'top 86%',
-        })
+        scrambleBodyReveal('.stack-body-scramble', { trigger: 'self', delay: 0.1 })
+        scrambleBodyReveal('.learning-body-scramble', { trigger: 'self' })
 
         gsap.from('.stack-header-reveal', {
           y: 10,
@@ -272,7 +279,7 @@ export function TechStackExplorer() {
             <span className="absolute -top-12 left-12 size-56 rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.34)_0%,transparent_70%)]" />
             <span className="absolute -bottom-14 right-12 size-56 rounded-full bg-[radial-gradient(circle,rgba(200,178,115,0.28)_0%,transparent_70%)]" />
           </div>
-          <GlassCard tint={0.52} blur={4} className="rounded-2xl p-6 text-center text-[#f9f7f1] sm:p-8">
+          <GlassCard tint={0} blur={3} className="rounded-2xl border-white/25 p-6 text-center text-[#f9f7f1] sm:p-8">
             <h2 ref={learningHeadingRef} className="text-2xl font-bold text-[#c8b273]">
               Always Learning
             </h2>
