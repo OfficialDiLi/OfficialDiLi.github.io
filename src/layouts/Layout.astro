@@ -3,14 +3,42 @@ import '../styles/global.css'
 import { Navbar } from '@/components/portfolio/Navbar'
 import type { NavTabId } from '@/components/portfolio/NavbarTabs'
 import { SmoothScrollProvider } from '@/components/portfolio/SmoothScrollProvider'
+import { HeroAsciiLightField } from '@/components/portfolio/HeroAsciiLightField'
 
 const {
-  title = 'Yahaya Minkail Ibrahim | AI Researcher & DiLi',
-  description = 'Aspiring Computational Researcher | AI Enthusiast | DiLi - Building intelligent solutions for Africa and beyond',
-  preloadHero = false,
+  title = 'Yahaya - OfficialDiLi | Applied AI & Software Engineer',
+  description = 'Building smarter tools for modern society. Applied AI, offline speech systems, African indigenous NLP, and AgriTech builds by Yahaya Minkail Ibrahim (OfficialDiLi).',
 } = Astro.props
 
+const siteOrigin = Astro.site ?? new URL('https://OfficialDiLi.github.io')
+const canonicalUrl = new URL(Astro.url.pathname, siteOrigin).href
+const ogImageUrl = new URL('/og-card.jpg', siteOrigin).href
 const initialTab: NavTabId = Astro.url.pathname.startsWith('/techstack') ? 'techstack' : 'home'
+
+const personSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: 'Yahaya Minkail Ibrahim',
+  alternateName: 'OfficialDiLi',
+  url: siteOrigin.href,
+  description,
+  email: 'mailto:minkailibrahimyahaya@gmail.com',
+  jobTitle: 'Software Engineer & Applied AI Researcher',
+  sameAs: [
+    'https://github.com/OfficialDiLi',
+    'https://x.com/0fficialDiLi',
+    'https://www.linkedin.com/in/yahayadili',
+  ],
+  knowsAbout: [
+    'Applied Artificial Intelligence',
+    'African Indigenous Language NLP',
+    'Offline Speech Recognition',
+    'AgriTech Systems',
+    'Python',
+    'Go',
+    'TypeScript',
+  ],
+}
 ---
 <!DOCTYPE html>
 <html lang="en">
@@ -19,32 +47,28 @@ const initialTab: NavTabId = Astro.url.pathname.startsWith('/techstack') ? 'tech
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content={description} />
     <meta name="author" content="Yahaya Minkail Ibrahim" />
-    <meta name="keywords" content="AI, Machine Learning, Data Science, AgriTech, Nigeria, DiLi, Computational Research" />
-    <meta name="theme-color" content="#022c22" />
+    <meta name="keywords" content="OfficialDiLi, Yahaya Minkail Ibrahim, AI, Machine Learning, African NLP, AgriTech, Go, Python, DiLi" />
+    <meta name="theme-color" content="#031510" />
+    <link rel="canonical" href={canonicalUrl} />
 
     <!-- Open Graph / Social Media -->
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="OfficialDiLi" />
+    <meta property="og:url" content={canonicalUrl} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:alt" content="Yahaya - OfficialDiLi deep emerald and antique gold architectural grid" />
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+    <meta name="twitter:image:alt" content="Yahaya - OfficialDiLi deep emerald and antique gold architectural grid" />
     <meta name="twitter:creator" content="@0fficialDiLi" />
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    {preloadHero && (
-      <link
-        rel="preload"
-        as="image"
-        type="image/webp"
-        href="/profile-800.webp"
-        imagesrcset="/profile-480.webp 480w, /profile-800.webp 720w"
-        imagesizes="(max-width: 640px) 85vw, 408px"
-        fetchpriority="high"
-      />
-    )}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -73,48 +97,67 @@ const initialTab: NavTabId = Astro.url.pathname.startsWith('/techstack') ? 'tech
       />
     </noscript>
 
+    <script type="application/ld+json" set:html={JSON.stringify(personSchema)} />
+
     <title>{title}</title>
   </head>
-  <body class="bg-[#f9f7f1] text-[#022c22] selection:bg-[#c8b273] selection:text-[#022c22]">
-    <!-- Floating Liquid Glass Navbar: Fixed outside ScrollSmoother wrapper -->
+  <body class="bg-[#031510] text-[#f5f2ea] selection:bg-[#c8b273] selection:text-[#031510] print:bg-white print:text-[#111815]">
+    <!-- Single global WebGL2 Printable ASCII Light Field spanning every section -->
+    <div class="print:hidden">
+      <HeroAsciiLightField client:idle />
+    </div>
+
+    <!-- Floating Liquid Glass v4 Navigation Dock -->
     <Navbar client:idle initialTab={initialTab} />
 
-    <div id="smooth-wrapper">
-      <div id="smooth-content" class="pt-20">
+    <div id="smooth-wrapper" class="relative z-10 print:static">
+      <div id="smooth-content">
         <slot />
 
-        <!-- Footer -->
-        <footer class="border-t border-white/10 bg-[#022c22] py-10 text-[#f9f7f1]">
-          <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-            <div class="flex flex-col items-center justify-between gap-4 md:flex-row">
-              <div class="text-center md:text-left">
-                <p class="text-base font-bold text-[#c8b273]">Yahaya Minkail Ibrahim</p>
-                <p class="mt-1 text-xs text-[#f9f7f1]/70">
-                  Computational Research · DiLi · Nigeria
+        <!-- Minimal Editorial Footer -->
+        <footer class="border-t border-white/[0.10] bg-[#031510]/55 py-12 text-[#f5f2ea] backdrop-blur-[2px] print:hidden">
+          <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+              <div>
+                <p class="text-base font-semibold tracking-tight text-[#f5f2ea]">
+                  Yahaya{' '}
+                  <span aria-hidden="true" class="mx-0.5 font-normal text-[#a9bbb3]/60">-</span>{' '}
+                  <span class="font-serif font-normal italic text-[#c8b273]">OfficialDiLi</span>
+                </p>
+                <p class="mt-1 font-mono text-xs text-[#a9bbb3]">
+                  Building smarter tools for modern society · Nigeria
                 </p>
               </div>
 
-              <div class="flex items-center gap-6 text-sm text-[#f9f7f1]/80">
-                <a href="https://github.com/OfficialDiLi" target="_blank" rel="me noopener noreferrer" class="hover:text-[#c8b273]">
+              <div class="flex flex-wrap items-center gap-6 text-sm text-[#a9bbb3]">
+                <a href="/cv" class="transition-colors hover:text-[#c8b273] whitespace-nowrap">
+                  CV
+                </a>
+                <a href="/techstack" class="transition-colors hover:text-[#c8b273] whitespace-nowrap">
+                  Tech Stack
+                </a>
+                <a href="https://github.com/OfficialDiLi" target="_blank" rel="me noopener noreferrer" class="transition-colors hover:text-[#c8b273] whitespace-nowrap">
                   GitHub
                 </a>
-                <a href="https://x.com/0fficialDiLi" target="_blank" rel="me noopener noreferrer" class="hover:text-[#c8b273]">
+                <a href="https://x.com/0fficialDiLi" target="_blank" rel="me noopener noreferrer" class="transition-colors hover:text-[#c8b273] whitespace-nowrap">
                   X
                 </a>
-                <a href="https://www.linkedin.com/in/yahayadili" target="_blank" rel="me noopener noreferrer" class="hover:text-[#c8b273]">
+                <a href="https://www.linkedin.com/in/yahayadili" target="_blank" rel="me noopener noreferrer" class="transition-colors hover:text-[#c8b273] whitespace-nowrap">
                   LinkedIn
                 </a>
               </div>
             </div>
 
-            <div class="mt-6 border-t border-white/10 pt-6 text-center text-xs text-[#f9f7f1]/60">
-              <p>© {new Date().getFullYear()} Yahaya Minkail Ibrahim. All rights reserved.</p>
+            <div class="mt-8 border-t border-white/[0.06] pt-6 text-xs text-[#a9bbb3]/75">
+              <p>© {new Date().getFullYear()} Yahaya Minkail Ibrahim (OfficialDiLi). Built with precision and optical restraint.</p>
             </div>
           </div>
         </footer>
       </div>
     </div>
 
-    <SmoothScrollProvider client:idle />
+    <div class="print:hidden">
+      <SmoothScrollProvider client:idle />
+    </div>
   </body>
 </html>

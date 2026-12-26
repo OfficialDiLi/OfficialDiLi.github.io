@@ -230,6 +230,7 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
     }
     parent?.addEventListener('pointerenter', enter)
     parent?.addEventListener('pointerleave', leave)
+    view.parts = []
     engine.add(view)
     return () => {
       engine.remove(view)

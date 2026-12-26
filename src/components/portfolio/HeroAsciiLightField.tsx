@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef } from 'react'
 
-interface HeroAsciiLightFieldProps {
-  containerRef: RefObject<HTMLElement | null>
-}
-
-const RAMP = ' .:-=+*#%@'
+// All 94 printable ASCII characters (0x21 '!' through 0x7E '~')
+const PRINTABLE_ASCII: string[] = Array.from({ length: 94 }, (_, i) =>
+  String.fromCharCode(33 + i)
+)
+const RAMP_LEN = PRINTABLE_ASCII.length
 
 const VERTEX_SHADER_SRC = `#version 300 es
 void main() {
@@ -18,17 +18,67 @@ void main() {
 }
 `
 
-const FRAGMENT_SHADER_SRC = `#version 300 es
+// Pass 1: Evaluate wave interference, scroll drift, & pointer glow ONCE per character cell into a tiny FBO
+const FIELD_FRAG_SRC = `#version 300 es
+precision highp float;
+
+uniform vec2 uResolution;
+uniform vec2 uCellPx;
+uniform ivec2 uGridSize;
+uniform vec2 uMousePx;
+uniform float uMouseActive;
+uniform float uScrollNorm;
+uniform float uTime;
+uniform int uRampLen;
+
+out vec4 outField;
+
+void main() {
+  ivec2 fboCoord = ivec2(floor(gl_FragCoord.xy));
+  ivec2 cellId = ivec2(fboCoord.x, uGridSize.y - 1 - fboCoord.y);
+
+  vec2 cellCenter = (vec2(cellId) + 0.5) * uCellPx;
+  vec2 uv = cellCenter / max(uResolution, vec2(1.0));
+
+  float aspect = uResolution.x / max(uResolution.y, 1.0);
+  vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+  p.y += uScrollNorm * 0.65;
+
+  float t = uTime * 0.28;
+  vec2 q = p * 2.55;
+
+  float w1 = sin(q.x * 1.35 + t + cos(q.y * 1.15 - t * 0.72));
+  float w2 = cos(q.y * 1.6 - t * 0.86 + sin((q.x + q.y) * 1.22 + t * 0.54));
+  float w3 = sin(length(q - vec2(sin(t * 0.42) * 0.75, cos(t * 0.34) * 0.52 + uScrollNorm * 0.45)) * 3.15 - t * 1.08);
+  float caustic = abs(sin((w1 + w2) * 1.32));
+
+  // Full-field evaluation across every character cell (no center cutout)
+  float rawField = 0.48 + 0.27 * (w1 * 0.5 + w2 * 0.5) + 0.25 * w3 - 0.20 * caustic;
+  float field = clamp(smoothstep(0.08, 0.90, rawField), 0.0, 1.0);
+
+  // Brighten nearby characters smoothly around the pointer
+  float minDim = max(min(uResolution.x, uResolution.y), 1.0);
+  float ptrDist = length((cellCenter - uMousePx) / minDim);
+  float ptrGlow = exp(-ptrDist * ptrDist * 22.0) * uMouseActive * 0.65;
+  field = clamp(field + ptrGlow, 0.0, 1.0);
+
+  int idx = clamp(int(floor(field * float(uRampLen - 1) + 0.5)), 0, uRampLen - 1);
+  float opacityScale = mix(0.16, 0.46, pow(field, 0.85));
+
+  outField = vec4(float(idx) / 255.0, opacityScale, 0.0, 1.0);
+}
+`
+
+// Pass 2: Sample integer cell data + integer-pixel glyph atlas with zero per-pixel math
+const COMPOSITE_FRAG_SRC = `#version 300 es
 precision highp float;
 
 uniform sampler2D uAtlas;
+uniform sampler2D uFieldTex;
 uniform vec2 uResolution;
 uniform vec2 uCellPx;
-uniform vec2 uMousePx;
-uniform float uMouseActive;
-uniform float uTime;
+uniform ivec2 uGridSize;
 uniform vec3 uColor;
-uniform int uRampLen;
 
 out vec4 outColor;
 
@@ -38,40 +88,12 @@ void main() {
   ivec2 cellId = fragInt / cellSize;
   ivec2 localPx = clamp(fragInt - cellId * cellSize, ivec2(0), cellSize - 1);
 
-  // Single field evaluation at the center of this character cell
-  vec2 cellCenter = (vec2(cellId) + 0.5) * vec2(cellSize);
-  vec2 uv = cellCenter / max(uResolution, vec2(1.0));
-
-  float aspect = uResolution.x / max(uResolution.y, 1.0);
-  vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
-
-  // Organic drifting plasma + caustic wave interference
-  float t = uTime * 0.28;
-  vec2 q = p * 2.55;
-
-  float w1 = sin(q.x * 1.35 + t + cos(q.y * 1.15 - t * 0.72));
-  float w2 = cos(q.y * 1.6 - t * 0.86 + sin((q.x + q.y) * 1.22 + t * 0.54));
-  float w3 = sin(length(q - vec2(sin(t * 0.42) * 0.75, cos(t * 0.34) * 0.52)) * 3.15 - t * 1.08);
-  float caustic = abs(sin((w1 + w2) * 1.32));
-
-  float rawField = 0.46 + 0.27 * (w1 * 0.5 + w2 * 0.5) + 0.25 * w3 - 0.24 * caustic;
-  float field = smoothstep(0.16, 0.86, rawField);
-
-  // Empty the field cleanly behind the center of the hero box
-  vec2 centerDelta = (uv - vec2(0.5, 0.49)) / vec2(0.32, 0.30);
-  float centerMask = smoothstep(0.58, 1.32, length(centerDelta));
-  field *= centerMask;
-
-  // Brighten nearby characters smoothly around the pointer
-  float minDim = max(min(uResolution.x, uResolution.y), 1.0);
-  float ptrDist = length((cellCenter - uMousePx) / minDim);
-  float ptrGlow = exp(-ptrDist * ptrDist * 26.0) * uMouseActive * 0.68;
-  field = clamp(field + ptrGlow * mix(0.24, 1.0, centerMask), 0.0, 1.0);
-
-  int idx = clamp(int(floor(field * float(uRampLen - 1) + 0.5)), 0, uRampLen - 1);
-  if (idx == 0) {
-    discard;
-  }
+  ivec2 fieldCoord = ivec2(
+    clamp(cellId.x, 0, max(uGridSize.x - 1, 0)),
+    clamp(uGridSize.y - 1 - cellId.y, 0, max(uGridSize.y - 1, 0))
+  );
+  vec4 cellData = texelFetch(uFieldTex, fieldCoord, 0);
+  int idx = clamp(int(floor(cellData.r * 255.0 + 0.5)), 0, 93);
 
   ivec2 texCoord = ivec2(idx * cellSize.x + localPx.x, localPx.y);
   float glyphAlpha = texelFetch(uAtlas, texCoord, 0).a;
@@ -79,9 +101,7 @@ void main() {
     discard;
   }
 
-  float opacityScale = mix(0.18, 0.52, pow(field, 0.85));
-  float finalAlpha = glyphAlpha * opacityScale;
-
+  float finalAlpha = glyphAlpha * cellData.g;
   outColor = vec4(uColor * finalAlpha, finalAlpha);
 }
 `
@@ -139,13 +159,24 @@ function parseCssColor(el: HTMLElement): [number, number, number] {
   const raw = window.getComputedStyle(el).color
   const match = raw.match(/rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)/i)
   if (!match) {
-    return [2 / 255, 44 / 255, 34 / 255]
+    return [16 / 255, 185 / 255, 129 / 255]
   }
   return [
     Math.min(1, Math.max(0, Number(match[1]) / 255)),
     Math.min(1, Math.max(0, Number(match[2]) / 255)),
     Math.min(1, Math.max(0, Number(match[3]) / 255)),
   ]
+}
+
+function isSoftwareRenderer(gl: WebGL2RenderingContext): boolean {
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    if (!ext) return false
+    const str = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '')
+    return /swiftshader|software|llvmpipe/i.test(str)
+  } catch {
+    return false
+  }
 }
 
 function buildGlyphAtlas(dpr: number): {
@@ -165,41 +196,63 @@ function buildGlyphAtlas(dpr: number): {
     cssCellW = Math.max(8, Math.ceil(w * 1.12))
   }
 
-  // Whole physical pixels at current DPR so glyphs stay razor sharp
   const cellPxW = Math.max(6, Math.round(cssCellW * dpr))
   const cellPxH = Math.max(10, Math.round(cssCellH * dpr))
+  const fontStr = `600 ${Math.round(cssFontPx * dpr)}px "JetBrains Mono", ui-monospace, monospace`
+  const centerY = Math.round(cellPxH * 0.52)
+
+  // Measure actual pixel coverage of every printable ASCII character to sort light -> dense
+  const scratch = document.createElement('canvas')
+  scratch.width = cellPxW
+  scratch.height = cellPxH
+  const sCtx = scratch.getContext('2d', { willReadFrequently: true })
+
+  const sortedChars = sCtx
+    ? PRINTABLE_ASCII.map((ch) => {
+        sCtx.clearRect(0, 0, cellPxW, cellPxH)
+        sCtx.font = fontStr
+        sCtx.fillStyle = '#ffffff'
+        sCtx.textAlign = 'center'
+        sCtx.textBaseline = 'middle'
+        sCtx.fillText(ch, Math.round(cellPxW * 0.5), centerY)
+        const data = sCtx.getImageData(0, 0, cellPxW, cellPxH).data
+        let alphaSum = 0
+        for (let p = 3; p < data.length; p += 4) {
+          alphaSum += data[p]
+        }
+        return { ch, density: alphaSum }
+      })
+        .sort((a, b) => a.density - b.density)
+        .map((entry) => entry.ch)
+    : PRINTABLE_ASCII
 
   const atlas = document.createElement('canvas')
-  atlas.width = cellPxW * RAMP.length
+  atlas.width = cellPxW * sortedChars.length
   atlas.height = cellPxH
 
   const ctx = atlas.getContext('2d')
   if (ctx) {
     ctx.clearRect(0, 0, atlas.width, atlas.height)
-    ctx.font = `600 ${Math.round(cssFontPx * dpr)}px "JetBrains Mono", ui-monospace, monospace`
+    ctx.font = fontStr
     ctx.fillStyle = '#ffffff'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
 
-    const centerY = Math.round(cellPxH * 0.52)
-    for (let i = 0; i < RAMP.length; i++) {
-      const ch = RAMP[i]
-      if (ch === ' ') continue
+    for (let i = 0; i < sortedChars.length; i++) {
       const centerX = Math.round((i + 0.5) * cellPxW)
-      ctx.fillText(ch, centerX, centerY)
+      ctx.fillText(sortedChars[i], centerX, centerY)
     }
   }
 
   return { canvas: atlas, cellPxW, cellPxH }
 }
 
-export function HeroAsciiLightField({ containerRef }: HeroAsciiLightFieldProps) {
+export function HeroAsciiLightField() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
-    const container = containerRef.current
-    if (!canvas || !container) return
+    if (!canvas) return
 
     const gl = canvas.getContext('webgl2', {
       alpha: true,
@@ -211,38 +264,64 @@ export function HeroAsciiLightField({ containerRef }: HeroAsciiLightFieldProps) 
     })
     if (!gl) return
 
-    const program = createProgram(gl, VERTEX_SHADER_SRC, FRAGMENT_SHADER_SRC)
-    if (!program) return
-
-    const vao = gl.createVertexArray()
-    const atlasTexture = gl.createTexture()
-    if (!vao || !atlasTexture) {
-      if (vao) gl.deleteVertexArray(vao)
-      if (atlasTexture) gl.deleteTexture(atlasTexture)
-      gl.deleteProgram(program)
+    const fieldProg = createProgram(gl, VERTEX_SHADER_SRC, FIELD_FRAG_SRC)
+    const compositeProg = createProgram(gl, VERTEX_SHADER_SRC, COMPOSITE_FRAG_SRC)
+    if (!fieldProg || !compositeProg) {
+      if (fieldProg) gl.deleteProgram(fieldProg)
+      if (compositeProg) gl.deleteProgram(compositeProg)
       return
     }
 
-    const uAtlasLoc = gl.getUniformLocation(program, 'uAtlas')
-    const uResolutionLoc = gl.getUniformLocation(program, 'uResolution')
-    const uCellPxLoc = gl.getUniformLocation(program, 'uCellPx')
-    const uMousePxLoc = gl.getUniformLocation(program, 'uMousePx')
-    const uMouseActiveLoc = gl.getUniformLocation(program, 'uMouseActive')
-    const uTimeLoc = gl.getUniformLocation(program, 'uTime')
-    const uColorLoc = gl.getUniformLocation(program, 'uColor')
-    const uRampLenLoc = gl.getUniformLocation(program, 'uRampLen')
+    const vao = gl.createVertexArray()
+    const atlasTexture = gl.createTexture()
+    const fieldTexture = gl.createTexture()
+    const fieldFbo = gl.createFramebuffer()
+    if (!vao || !atlasTexture || !fieldTexture || !fieldFbo) {
+      if (vao) gl.deleteVertexArray(vao)
+      if (atlasTexture) gl.deleteTexture(atlasTexture)
+      if (fieldTexture) gl.deleteTexture(fieldTexture)
+      if (fieldFbo) gl.deleteFramebuffer(fieldFbo)
+      gl.deleteProgram(fieldProg)
+      gl.deleteProgram(compositeProg)
+      return
+    }
+
+    const fLoc = {
+      uResolution: gl.getUniformLocation(fieldProg, 'uResolution'),
+      uCellPx: gl.getUniformLocation(fieldProg, 'uCellPx'),
+      uGridSize: gl.getUniformLocation(fieldProg, 'uGridSize'),
+      uMousePx: gl.getUniformLocation(fieldProg, 'uMousePx'),
+      uMouseActive: gl.getUniformLocation(fieldProg, 'uMouseActive'),
+      uScrollNorm: gl.getUniformLocation(fieldProg, 'uScrollNorm'),
+      uTime: gl.getUniformLocation(fieldProg, 'uTime'),
+      uRampLen: gl.getUniformLocation(fieldProg, 'uRampLen'),
+    }
+
+    const cLoc = {
+      uAtlas: gl.getUniformLocation(compositeProg, 'uAtlas'),
+      uFieldTex: gl.getUniformLocation(compositeProg, 'uFieldTex'),
+      uResolution: gl.getUniformLocation(compositeProg, 'uResolution'),
+      uCellPx: gl.getUniformLocation(compositeProg, 'uCellPx'),
+      uGridSize: gl.getUniformLocation(compositeProg, 'uGridSize'),
+      uColor: gl.getUniformLocation(compositeProg, 'uColor'),
+    }
 
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const softwareGl = isSoftwareRenderer(gl)
+    const maxDpr = softwareGl ? 1 : 2
 
-    let dpr = Math.min(window.devicePixelRatio || 1, 3)
+    let dpr = Math.min(window.devicePixelRatio || 1, maxDpr)
     let cellPxW = 10
     let cellPxH = 16
     let pixelW = 1
     let pixelH = 1
+    let gridCols = 1
+    let gridRows = 1
     let fgColor = parseCssColor(canvas)
-    let isInView = true
     let isPageVisible = !document.hidden
     let contextLost = false
+    let scrollNorm = window.scrollY / Math.max(window.innerHeight, 1)
+    let lastPointerActivityAt = 0
 
     const mouse = {
       targetX: 0,
@@ -253,8 +332,21 @@ export function HeroAsciiLightField({ containerRef }: HeroAsciiLightFieldProps) 
       active: 0,
     }
 
+    const configureFieldFbo = (cols: number, rows: number) => {
+      gl.bindTexture(gl.TEXTURE_2D, fieldTexture)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fieldFbo)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fieldTexture, 0)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    }
+
     const uploadAtlas = (force = false) => {
-      const nextDpr = Math.min(window.devicePixelRatio || 1, 3)
+      const nextDpr = Math.min(window.devicePixelRatio || 1, maxDpr)
       if (!force && Math.abs(nextDpr - dpr) < 0.01) return
       dpr = nextDpr
 
@@ -272,9 +364,8 @@ export function HeroAsciiLightField({ containerRef }: HeroAsciiLightFieldProps) 
     }
 
     const syncSize = () => {
-      const rect = container.getBoundingClientRect()
-      const cssW = Math.max(1, rect.width)
-      const cssH = Math.max(1, rect.height)
+      const cssW = Math.max(1, window.innerWidth)
+      const cssH = Math.max(1, window.innerHeight)
       uploadAtlas(false)
 
       pixelW = Math.max(1, Math.round(cssW * dpr))
@@ -284,15 +375,45 @@ export function HeroAsciiLightField({ containerRef }: HeroAsciiLightFieldProps) 
         canvas.width = pixelW
         canvas.height = pixelH
       }
+
+      const nextCols = Math.max(1, Math.ceil(pixelW / Math.max(cellPxW, 1)))
+      const nextRows = Math.max(1, Math.ceil(pixelH / Math.max(cellPxH, 1)))
+      if (nextCols !== gridCols || nextRows !== gridRows) {
+        gridCols = nextCols
+        gridRows = nextRows
+        configureFieldFbo(gridCols, gridRows)
+      }
+
       fgColor = parseCssColor(canvas)
     }
 
     uploadAtlas(true)
+    configureFieldFbo(gridCols, gridRows)
     syncSize()
 
     const renderFrame = (elapsedSec: number) => {
       if (contextLost) return
 
+      gl.bindVertexArray(vao)
+
+      // Pass 1: Compute field once per cell into tiny FBO
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fieldFbo)
+      gl.viewport(0, 0, gridCols, gridRows)
+      gl.disable(gl.BLEND)
+
+      gl.useProgram(fieldProg)
+      gl.uniform2f(fLoc.uResolution, pixelW, pixelH)
+      gl.uniform2f(fLoc.uCellPx, cellPxW, cellPxH)
+      gl.uniform2i(fLoc.uGridSize, gridCols, gridRows)
+      gl.uniform2f(fLoc.uMousePx, mouse.x * dpr, mouse.y * dpr)
+      gl.uniform1f(fLoc.uMouseActive, mouse.active)
+      gl.uniform1f(fLoc.uScrollNorm, scrollNorm)
+      gl.uniform1f(fLoc.uTime, elapsedSec)
+      gl.uniform1i(fLoc.uRampLen, RAMP_LEN)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+
+      // Pass 2: Fast integer-pixel composite to screen canvas
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       gl.viewport(0, 0, pixelW, pixelH)
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
@@ -300,20 +421,18 @@ export function HeroAsciiLightField({ containerRef }: HeroAsciiLightFieldProps) 
       gl.enable(gl.BLEND)
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
 
-      gl.useProgram(program)
-      gl.bindVertexArray(vao)
+      gl.useProgram(compositeProg)
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, atlasTexture)
+      gl.activeTexture(gl.TEXTURE1)
+      gl.bindTexture(gl.TEXTURE_2D, fieldTexture)
 
-      gl.uniform1i(uAtlasLoc, 0)
-      gl.uniform2f(uResolutionLoc, pixelW, pixelH)
-      gl.uniform2f(uCellPxLoc, cellPxW, cellPxH)
-      gl.uniform2f(uMousePxLoc, mouse.x * dpr, mouse.y * dpr)
-      gl.uniform1f(uMouseActiveLoc, mouse.active)
-      gl.uniform1f(uTimeLoc, elapsedSec)
-      gl.uniform3f(uColorLoc, fgColor[0], fgColor[1], fgColor[2])
-      gl.uniform1i(uRampLenLoc, RAMP.length)
-
+      gl.uniform1i(cLoc.uAtlas, 0)
+      gl.uniform1i(cLoc.uFieldTex, 1)
+      gl.uniform2f(cLoc.uResolution, pixelW, pixelH)
+      gl.uniform2f(cLoc.uCellPx, cellPxW, cellPxH)
+      gl.uniform2i(cLoc.uGridSize, gridCols, gridRows)
+      gl.uniform3f(cLoc.uColor, fgColor[0], fgColor[1], fgColor[2])
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
 
@@ -329,40 +448,31 @@ export function HeroAsciiLightField({ containerRef }: HeroAsciiLightFieldProps) 
       })
     }
 
-    const resizeObserver = new ResizeObserver(() => {
+    const handleResize = () => {
       syncSize()
-      if (prefersReducedMotion) {
-        renderFrame(1.8)
-      }
-    })
-    resizeObserver.observe(container)
+      scrollNorm = window.scrollY / Math.max(window.innerHeight, 1)
+      if (prefersReducedMotion) renderFrame(1.8)
+    }
 
-    const intersectionObserver = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0]
-        if (entry) {
-          isInView = entry.isIntersecting
-        }
-      },
-      { rootMargin: '120px 0px' }
-    )
-    intersectionObserver.observe(container)
+    const handleScroll = () => {
+      scrollNorm = window.scrollY / Math.max(window.innerHeight, 1)
+      if (prefersReducedMotion) renderFrame(1.8)
+    }
 
     const handleVisibilityChange = () => {
       isPageVisible = !document.hidden
     }
-    document.addEventListener('visibilitychange', handleVisibilityChange)
 
     const handlePointerMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return
-      const rect = container.getBoundingClientRect()
-      mouse.targetX = e.clientX - rect.left
-      mouse.targetY = e.clientY - rect.top
+      mouse.targetX = e.clientX
+      mouse.targetY = e.clientY
       if (mouse.active < 0.01) {
         mouse.x = mouse.targetX
         mouse.y = mouse.targetY
       }
       mouse.activeTarget = 1
+      lastPointerActivityAt = performance.now()
       if (prefersReducedMotion) {
         mouse.x = mouse.targetX
         mouse.y = mouse.targetY
@@ -373,6 +483,7 @@ export function HeroAsciiLightField({ containerRef }: HeroAsciiLightFieldProps) 
 
     const handlePointerLeave = () => {
       mouse.activeTarget = 0
+      lastPointerActivityAt = performance.now()
       if (prefersReducedMotion) {
         mouse.active = 0
         renderFrame(1.8)
@@ -387,29 +498,43 @@ export function HeroAsciiLightField({ containerRef }: HeroAsciiLightFieldProps) 
     const handleContextRestored = () => {
       contextLost = false
       uploadAtlas(true)
+      configureFieldFbo(gridCols, gridRows)
       syncSize()
       renderFrame(prefersReducedMotion ? 1.8 : performance.now() * 0.001)
     }
 
-    container.addEventListener('pointermove', handlePointerMove, { passive: true })
-    container.addEventListener('pointerleave', handlePointerLeave, { passive: true })
+    window.addEventListener('resize', handleResize, { passive: true })
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('pointermove', handlePointerMove, { passive: true })
+    document.addEventListener('pointerleave', handlePointerLeave, { passive: true })
     canvas.addEventListener('webglcontextlost', handleContextLost)
     canvas.addEventListener('webglcontextrestored', handleContextRestored)
 
     let rafId: number | null = null
-    let lastNow = performance.now()
-    const startNow = lastNow
+    let lastStepNow = performance.now()
+    let lastDrawNow = 0
+    const startNow = lastStepNow
+    const AMBIENT_FRAME_MS = 1000 / 28
+    const POINTER_BOOST_MS = 380
 
     if (!prefersReducedMotion) {
       const tick = (now: number) => {
         rafId = requestAnimationFrame(tick)
-        if (!isInView || !isPageVisible || contextLost) {
-          lastNow = now
+        if (!isPageVisible || contextLost) {
+          lastStepNow = now
           return
         }
 
-        const dt = Math.min((now - lastNow) * 0.001, 0.05)
-        lastNow = now
+        const isPointerBurst =
+          now - lastPointerActivityAt < POINTER_BOOST_MS || Math.abs(mouse.activeTarget - mouse.active) > 0.02
+        if (!isPointerBurst && now - lastDrawNow < AMBIENT_FRAME_MS) {
+          return
+        }
+
+        const dt = Math.min((now - lastStepNow) * 0.001, 0.06)
+        lastStepNow = now
+        lastDrawNow = now
 
         const dampFactor = 1 - Math.exp(-10 * dt)
         mouse.x += (mouse.targetX - mouse.x) * dampFactor
@@ -424,24 +549,27 @@ export function HeroAsciiLightField({ containerRef }: HeroAsciiLightFieldProps) 
     return () => {
       disposed = true
       if (rafId !== null) cancelAnimationFrame(rafId)
-      resizeObserver.disconnect()
-      intersectionObserver.disconnect()
+      window.removeEventListener('resize', handleResize)
+      window.removeEventListener('scroll', handleScroll)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
-      container.removeEventListener('pointermove', handlePointerMove)
-      container.removeEventListener('pointerleave', handlePointerLeave)
+      window.removeEventListener('pointermove', handlePointerMove)
+      document.removeEventListener('pointerleave', handlePointerLeave)
       canvas.removeEventListener('webglcontextlost', handleContextLost)
       canvas.removeEventListener('webglcontextrestored', handleContextRestored)
       gl.deleteTexture(atlasTexture)
+      gl.deleteTexture(fieldTexture)
+      gl.deleteFramebuffer(fieldFbo)
       gl.deleteVertexArray(vao)
-      gl.deleteProgram(program)
+      gl.deleteProgram(fieldProg)
+      gl.deleteProgram(compositeProg)
     }
-  }, [containerRef])
+  }, [])
 
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 -z-10 h-full w-full text-current"
+      className="pointer-events-none fixed inset-0 z-0 h-full w-full text-[#10b981] print:hidden"
     />
   )
 }

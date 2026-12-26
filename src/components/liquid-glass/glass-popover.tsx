@@ -27,6 +27,7 @@ import { useContext, type ComponentProps, type ReactNode } from 'react'
 
 import type { GlassTempo } from './engine'
 import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, OVER_CENTER, OVER_EDGE, spellLabel, useGlassPopup } from './glass-popup'
+import type { GlassSurface } from './glass-surface'
 
 export type GlassPopoverProps = PopoverProps & {
   /**
@@ -36,6 +37,8 @@ export type GlassPopoverProps = PopoverProps & {
   from?: 'top' | 'bottom'
   /** `quick`: it opens in 250 ms and shuts in 200 (Emil Kowalski's timings for a list that opens), the same motion played faster. Default: the page's tempo (`setGlassTempo`), else `default`, the time it was made with. */
   tempo?: GlassTempo
+  /** Which glass the control is made of: `hybrid`, the kit's own `liquid` or the milky `frosted` (see glass-surface.tsx). Default: the nearest GlassSurfaceProvider's, else `hybrid`. */
+  surface?: GlassSurface
 }
 
 export type GlassPopoverTriggerProps = { children?: ReactNode; className?: string } & Omit<ComponentProps<typeof PopoverTrigger>, 'children' | 'className' | 'render'>
@@ -70,8 +73,8 @@ const OVER = {
   edge: OVER_EDGE,
 }
 
-export function GlassPopover({ children, from = 'bottom', tempo, ...options }: GlassPopoverProps) {
-  const popup = useGlassPopup({ opening: 'morph', from, tempo })
+export function GlassPopover({ children, from = 'bottom', tempo, surface, ...options }: GlassPopoverProps) {
+  const popup = useGlassPopup({ opening: 'morph', from, tempo, surface })
   return (
     <Popover {...options}>
       <GlassPopupContext.Provider value={popup}>{children}</GlassPopupContext.Provider>
@@ -139,7 +142,7 @@ export function GlassPopoverClose({ variant = 'quiet', className = '', ...rest }
     <PopoverClose
       // A press lights the surface where it lands, as a choice in a menu does.
       data-glass-pick=""
-      className={`inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold whitespace-nowrap outline-none transition-[background-color,scale] duration-150 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] active:scale-[0.97] motion-reduce:active:scale-100 [&_svg]:size-4 [&_svg]:shrink-0 ${look} ${className}`}
+      className={`inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold whitespace-nowrap outline-none transition-[background-color,scale] duration-150 select-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] active:scale-[0.97] motion-reduce:active:scale-100 [&_svg]:size-4 [&_svg]:shrink-0 ${look} ${className}`}
       {...rest}
     />
   )

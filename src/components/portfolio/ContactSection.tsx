@@ -18,8 +18,9 @@ import {
   GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
-  GlassCard,
+  GlassSurfaceProvider,
 } from '@/components/liquid-glass'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
 import {
   Select,
   SelectContent,
@@ -35,7 +36,6 @@ import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import {
   gsap,
   MOTION_SAFE_QUERY,
-  registerParallaxOrbs,
   scrambleBodyReveal,
   splitHeadingReveal,
   useGSAP,
@@ -145,10 +145,7 @@ export function ContactSection() {
           },
         })
 
-        const cleanupParallax = registerParallaxOrbs(sectionRef.current)
-
         return () => {
-          cleanupParallax()
           splits.forEach((s) => s.revert())
         }
       })
@@ -247,40 +244,41 @@ export function ContactSection() {
     : `mailto:${EMAIL}`
 
   return (
+    <GlassSurfaceProvider surface="hybrid">
     <section
       ref={sectionRef}
       id="contact"
-      className="relative isolate overflow-hidden bg-[#022c22] py-24 text-[#f9f7f1]"
+      className="relative isolate overflow-hidden border-t border-white/[0.08] py-20 text-[#f5f2ea] sm:py-24"
     >
       {mounted && <GlassToaster side="bottom" align="end" />}
 
-      {/* Organic colour discs so clear glass controls refract emerald and gold */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <span data-parallax-speed="0.88" className="absolute -top-20 left-[18%] size-72 rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.3)_0%,transparent_70%)]" />
-        <span data-parallax-speed="1.12" className="absolute -bottom-24 right-[15%] size-80 rounded-full bg-[radial-gradient(circle,rgba(200,178,115,0.28)_0%,transparent_70%)]" />
-      </div>
-
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="grid items-start gap-12 lg:grid-cols-12 lg:gap-14">
-          {/* Left Column: Editorial Intro, Socials & Single Quick Copy Action */}
+          {/* Left Column: Editorial Intro, Socials & Tech Stack CTA */}
           <div className="lg:col-span-5">
-            <p className="contact-reveal text-xs font-semibold tracking-[0.18em] text-[#c8b273] uppercase">
+            <p className="contact-reveal font-mono text-xs font-medium uppercase tracking-[0.16em] text-[#c8b273]">
               Connect
             </p>
             <h2
               ref={headingRef}
-              className="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-4xl"
+              className="mt-3 text-balance text-3xl font-bold tracking-tight text-[#f5f2ea] sm:text-4xl"
             >
               Let&apos;s build something meaningful.
             </h2>
-            <p className="contact-body-scramble mt-4 text-base leading-relaxed text-[#f9f7f1]/80 sm:text-lg">
+            <p className="contact-body-scramble mt-4 text-base leading-relaxed text-[#a9bbb3] sm:text-lg">
               Always open to research collaboration, mentorship, and thoughtful conversations around
               AI, AgriTech, and Africa&apos;s digital future.
             </p>
 
-            {/* Shared Liquid Glass Social Toolbar */}
+            {/* Shared Liquid Glass v4 Social Toolbar */}
             <div className="contact-reveal mt-8 flex justify-start">
-              <GlassButtonGroup size="lg" material="clear" tint={0.38} aria-label="Social channels">
+              <GlassButtonGroup
+                size="lg"
+                material="clear"
+                surface="hybrid"
+                aria-label="Social channels"
+                className="text-[#f5f2ea]"
+              >
                 {SOCIALS.map((social) => (
                   <GlassButtonGroupItem key={social.name} asChild>
                     <a
@@ -288,6 +286,7 @@ export function ContactSection() {
                       target="_blank"
                       rel="me noopener noreferrer"
                       aria-label={social.name}
+                      className="text-[#f5f2ea]"
                     >
                       <HugeiconsIcon icon={social.icon} />
                     </a>
@@ -296,13 +295,12 @@ export function ContactSection() {
               </GlassButtonGroup>
             </div>
 
-            {/* Secondary Action: Explore Tech Stack */}
             <div className="contact-reveal mt-8 flex flex-wrap items-center gap-3">
               <GlassButton
                 asChild
                 size="lg"
-                tint={0.35}
-                className="text-[#f9f7f1] font-semibold"
+                surface="hybrid"
+                className="font-semibold text-[#f5f2ea] whitespace-nowrap shrink-0"
                 icon={<HugeiconsIcon icon={Layers01Icon} />}
               >
                 <a href="/techstack">Explore Tech Stack</a>
@@ -310,15 +308,11 @@ export function ContactSection() {
             </div>
           </div>
 
-          {/* Right Column: Pure Liquid Glass Contact Form (no fill) */}
+          {/* Right Column: Matte Obsidian-Emerald Bento Contact Form */}
           <div className="contact-reveal lg:col-span-7">
-            <GlassCard
-              tint={0}
-              blur={3}
-              className="rounded-3xl border-white/25 p-6 text-[#f9f7f1] sm:p-8"
-            >
+            <div className="rounded-3xl border border-white/[0.10] bg-[#06241b]/88 p-6 text-[#f5f2ea] backdrop-blur-[2px] sm:p-8">
               {submitted ? (
-                <div className="space-y-5 py-4 text-[#f9f7f1]">
+                <div className="space-y-5 py-4 text-[#f5f2ea]">
                   <div className="flex items-center gap-3">
                     <span className="flex size-10 items-center justify-center rounded-full bg-[#c8b273]/20 text-[#c8b273]">
                       <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-5" />
@@ -327,15 +321,15 @@ export function ContactSection() {
                       <h3 className="text-xl font-bold tracking-tight">
                         {submitted.deliveredViaEndpoint ? 'Message received' : 'Message ready to send'}
                       </h3>
-                      <p className="text-xs text-[#f9f7f1]/75">
+                      <p className="text-xs text-[#a9bbb3]">
                         {submitted.topic} · {submitted.email}
                       </p>
                     </div>
                   </div>
 
-                  <div className="rounded-2xl border border-white/15 bg-white/[0.06] p-4 text-sm leading-relaxed text-[#f9f7f1]">
+                  <div className="rounded-2xl border border-white/[0.08] bg-[#0a3125] p-4 text-sm leading-relaxed text-[#f5f2ea]">
                     <p className="font-semibold">{submitted.name}</p>
-                    <p className="mt-1 whitespace-pre-wrap text-[#f9f7f1]/85">{submitted.message}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-[#a9bbb3]">{submitted.message}</p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -344,7 +338,7 @@ export function ContactSection() {
                         asChild
                         size="md"
                         material="tinted"
-                        className="bg-[#c8b273] text-[#022c22] font-semibold"
+                        className="bg-[#c8b273] text-[#031510] font-semibold"
                         icon={<HugeiconsIcon icon={Mail01Icon} />}
                       >
                         <a href={mailtoHref}>Open in Mail App</a>
@@ -354,8 +348,8 @@ export function ContactSection() {
                     <GlassButton
                       type="button"
                       size="md"
-                      tint={0.25}
-                      className="text-[#f9f7f1] font-semibold"
+                      surface="hybrid"
+                      className="font-semibold text-[#f5f2ea]"
                       onClick={handleResetForm}
                     >
                       Send Another
@@ -365,10 +359,10 @@ export function ContactSection() {
               ) : (
                 <form ref={formRef} onSubmit={handleFormSubmit} noValidate className="space-y-5">
                   <div>
-                    <h3 className="text-xl font-bold tracking-tight text-[#f9f7f1]">
+                    <h3 className="text-xl font-bold tracking-tight text-[#f5f2ea]">
                       Send a Message
                     </h3>
-                    <p className="mt-1 text-sm text-[#f9f7f1]/75">
+                    <p className="mt-1 text-sm text-[#a9bbb3]">
                       Share your research idea, collaboration inquiry, or question directly.
                     </p>
                   </div>
@@ -377,24 +371,28 @@ export function ContactSection() {
                     <div className="flex flex-col gap-1.5">
                       <label
                         htmlFor="contact-name"
-                        className="text-sm font-medium text-[#f9f7f1]"
+                        className="text-sm font-medium text-[#f5f2ea]"
                       >
                         Name
                       </label>
-                      <input
+                      <GlassInput
                         id="contact-name"
                         name="name"
                         type="text"
+                        size="lg"
+                        surface="hybrid"
                         required
                         autoComplete="name"
+                        clearLabel="Clear name"
                         value={name}
-                        onChange={(e) => {
-                          setName(e.target.value)
+                        onValueChange={(next) => {
+                          setName(next)
                           if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }))
                         }}
                         aria-invalid={Boolean(errors.name)}
                         placeholder="Your name"
-                        className="h-12 w-full rounded-full border border-black/10 bg-[#f9f7f1] px-5 text-[15px] text-[#022c22] placeholder:text-[#022c22]/45 outline-none transition focus:border-[#064e3b] focus:ring-2 focus:ring-[#c8b273] dark:border-white/15 dark:bg-[#043d30] dark:text-[#f9f7f1] dark:placeholder:text-[#f9f7f1]/45"
+                        className="w-full text-[#f5f2ea]"
+                        inputClassName="text-[#f5f2ea] placeholder:text-[#a9bbb3]/60"
                       />
                       {errors.name && (
                         <p className="px-2 text-xs font-medium text-red-300">
@@ -406,24 +404,28 @@ export function ContactSection() {
                     <div className="flex flex-col gap-1.5">
                       <label
                         htmlFor="contact-email"
-                        className="text-sm font-medium text-[#f9f7f1]"
+                        className="text-sm font-medium text-[#f5f2ea]"
                       >
                         Email
                       </label>
-                      <input
+                      <GlassInput
                         id="contact-email"
                         name="email"
                         type="email"
+                        size="lg"
+                        surface="hybrid"
                         required
                         autoComplete="email"
+                        clearLabel="Clear email"
                         value={email}
-                        onChange={(e) => {
-                          setEmail(e.target.value)
+                        onValueChange={(next) => {
+                          setEmail(next)
                           if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }))
                         }}
                         aria-invalid={Boolean(errors.email)}
                         placeholder="you@example.com"
-                        className="h-12 w-full rounded-full border border-black/10 bg-[#f9f7f1] px-5 text-[15px] text-[#022c22] placeholder:text-[#022c22]/45 outline-none transition focus:border-[#064e3b] focus:ring-2 focus:ring-[#c8b273] dark:border-white/15 dark:bg-[#043d30] dark:text-[#f9f7f1] dark:placeholder:text-[#f9f7f1]/45"
+                        className="w-full text-[#f5f2ea]"
+                        inputClassName="text-[#f5f2ea] placeholder:text-[#a9bbb3]/60"
                       />
                       {errors.email && (
                         <p className="px-2 text-xs font-medium text-red-300">
@@ -440,11 +442,11 @@ export function ContactSection() {
                       placeholder="Select a topic"
                       name="topic"
                     >
-                      <SelectLabel className="text-sm font-medium text-[#f9f7f1]">
+                      <SelectLabel className="text-sm font-medium text-[#f5f2ea]">
                         Topic
                       </SelectLabel>
-                      <SelectTrigger className="group flex h-12 w-full cursor-pointer items-center justify-between gap-2 rounded-full border border-black/10 bg-[#f9f7f1] pr-4 pl-5 text-left text-[15px] text-[#022c22] outline-none transition-[border-color,box-shadow] select-none focus-visible:border-[#064e3b] focus-visible:ring-2 focus-visible:ring-[#c8b273] data-[open]:border-[#064e3b] data-[open]:ring-2 data-[open]:ring-[#c8b273] disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/15 dark:bg-[#043d30] dark:text-[#f9f7f1]">
-                        <SelectValue className="truncate data-[placeholder]:text-[#022c22]/45 dark:data-[placeholder]:text-[#f9f7f1]/45" />
+                      <SelectTrigger className="group flex h-12 w-full cursor-pointer items-center justify-between gap-2 rounded-full border border-white/[0.12] bg-[#0a3125] pr-4 pl-5 text-left text-[15px] text-[#f5f2ea] outline-none transition-[border-color,box-shadow] select-none focus-visible:border-[#c8b273] focus-visible:ring-2 focus-visible:ring-[#c8b273]/40 data-[open]:border-[#c8b273] data-[open]:ring-2 data-[open]:ring-[#c8b273]/40 disabled:cursor-not-allowed disabled:opacity-40">
+                        <SelectValue className="truncate data-[placeholder]:text-[#a9bbb3]/60" />
                         <svg
                           aria-hidden="true"
                           viewBox="0 0 24 24"
@@ -453,7 +455,7 @@ export function ContactSection() {
                           strokeWidth="2"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          className="size-4 shrink-0 text-[#022c22]/65 transition-transform duration-150 group-data-[open]:rotate-180 dark:text-[#f9f7f1]/70"
+                          className="size-4 shrink-0 text-[#a9bbb3] transition-transform duration-150 group-data-[open]:rotate-180"
                         >
                           <path d="m6 9 6 6 6-6" />
                         </svg>
@@ -461,17 +463,17 @@ export function ContactSection() {
                       <SelectContent
                         sideOffset={8}
                         align="start"
-                        className="z-50 m-0 w-[var(--anchor-width)] min-w-[var(--anchor-width)] origin-[var(--transform-origin,top)] rounded-3xl border border-black/10 bg-[#f9f7f1] p-1.5 text-[15px] text-[#022c22] shadow-[0_14px_34px_-10px_rgba(2,44,34,0.28)] outline-none transition-[opacity,transform] duration-150 ease-out data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 dark:border-white/15 dark:bg-[#043d30] dark:text-[#f9f7f1]"
+                        className="z-50 m-0 w-[var(--anchor-width)] min-w-[var(--anchor-width)] origin-[var(--transform-origin,top)] rounded-3xl border border-white/[0.12] bg-[#0a3125] p-1.5 text-[15px] text-[#f5f2ea] shadow-[0_18px_40px_-10px_rgba(0,0,0,0.65)] outline-none transition-[opacity,transform] duration-150 ease-out data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0"
                       >
                         <SelectList className="max-h-72 overflow-y-auto rounded-[18px] outline-none">
                           {TOPIC_OPTIONS.map((option) => (
                             <SelectItem
                               key={option.value}
                               value={option.value}
-                              className="relative flex h-10 cursor-pointer items-center justify-between gap-2 rounded-2xl px-3.5 font-medium text-[#022c22] outline-none transition-colors select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[highlighted]:bg-[#022c22]/[0.07] data-[selected]:bg-[#c8b273]/20 data-[selected]:font-semibold dark:text-[#f9f7f1] dark:data-[highlighted]:bg-white/10 dark:data-[selected]:bg-[#c8b273]/25"
+                              className="relative flex h-10 cursor-pointer items-center justify-between gap-2 rounded-2xl px-3.5 font-medium text-[#f5f2ea] outline-none transition-colors select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[highlighted]:bg-white/10 data-[selected]:bg-[#c8b273]/20 data-[selected]:text-[#c8b273] data-[selected]:font-semibold"
                             >
                               <SelectItemText>{option.label}</SelectItemText>
-                              <SelectItemIndicator className="text-[#064e3b] dark:text-[#c8b273]">
+                              <SelectItemIndicator className="text-[#c8b273]">
                                 <svg
                                   aria-hidden="true"
                                   viewBox="0 0 24 24"
@@ -495,7 +497,7 @@ export function ContactSection() {
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="contact-message"
-                      className="text-sm font-medium text-[#f9f7f1]"
+                      className="text-sm font-medium text-[#f5f2ea]"
                     >
                       Message
                     </label>
@@ -511,7 +513,7 @@ export function ContactSection() {
                       }}
                       aria-invalid={Boolean(errors.message)}
                       placeholder="Tell me about your project, research idea, or question..."
-                      className="w-full resize-y rounded-3xl border border-black/10 bg-[#f9f7f1] px-5 py-3.5 text-[15px] leading-relaxed text-[#022c22] placeholder:text-[#022c22]/45 outline-none transition focus:border-[#064e3b] focus:ring-2 focus:ring-[#c8b273] dark:border-white/15 dark:bg-[#043d30] dark:text-[#f9f7f1] dark:placeholder:text-[#f9f7f1]/45"
+                      className="w-full resize-y rounded-3xl border border-white/[0.12] bg-[#0a3125] px-5 py-3.5 text-[15px] leading-relaxed text-[#f5f2ea] placeholder:text-[#a9bbb3]/60 outline-none transition focus:border-[#c8b273] focus:ring-2 focus:ring-[#c8b273]/40"
                     />
                     {errors.message && (
                       <p className="px-2 text-xs font-medium text-red-300">
@@ -521,7 +523,7 @@ export function ContactSection() {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-                    <p className="text-xs text-[#f9f7f1]/70">
+                    <p className="text-xs text-[#a9bbb3]">
                       Direct inquiries always welcome.
                     </p>
                     <GlassActionButton
@@ -529,7 +531,7 @@ export function ContactSection() {
                       type="button"
                       size="lg"
                       material="tinted"
-                      className="bg-[#c8b273] text-[#022c22] font-semibold"
+                      className="bg-[#c8b273] text-[#031510] font-semibold"
                       icon={<HugeiconsIcon icon={Mail01Icon} />}
                       pendingLabel="Preparing"
                       successLabel="Ready"
@@ -542,10 +544,11 @@ export function ContactSection() {
                   </div>
                 </form>
               )}
-            </GlassCard>
+            </div>
           </div>
         </div>
       </div>
     </section>
+    </GlassSurfaceProvider>
   )
 }

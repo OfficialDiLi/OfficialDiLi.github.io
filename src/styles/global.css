@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
 @theme {
+  --color-obsidian: #031510;
+  --color-pine: #06241b;
+  --color-forest: #0a3125;
   --color-emerald-950: #011f18;
   --color-emerald-900: #022c22;
   --color-emerald-800: #043d30;
@@ -9,9 +12,11 @@
   --color-emerald-500: #10b981;
   --color-emerald-100: #d1fae5;
   --color-emerald-50: #ecfdf5;
+  --color-ivory: #f5f2ea;
+  --color-sage: #a9bbb3;
   --color-offwhite: #f9f7f1;
   --color-golden: #c8b273;
-  --color-golden-dark: #E3AD00;
+  --color-golden-dark: #e3ad00;
 
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-serif: "Fraunces", Georgia, serif;
@@ -21,13 +26,24 @@
 @layer base {
   html {
     font-family: var(--font-sans);
+    background-color: var(--color-obsidian);
+    color: var(--color-ivory);
+    color-scheme: dark;
+    scroll-padding-top: 5.5rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   body {
-    background-color: var(--color-offwhite);
-    color: var(--color-emerald-900);
+    background-color: var(--color-obsidian);
+    color: var(--color-ivory);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    letter-spacing: 0.005em;
   }
 
   :focus-visible {
@@ -40,16 +56,17 @@
   }
 
   ::-webkit-scrollbar-track {
-    background: #f9f7f1;
+    background: #031510;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #c8b273;
+    background: #0f4636;
     border-radius: 5px;
+    border: 2px solid #031510;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #E3AD00;
+    background: #c8b273;
   }
 }
 
@@ -61,5 +78,31 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  @page {
+    margin: 0.5in;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111815 !important;
+    color-scheme: light !important;
+  }
+
+  #smooth-wrapper,
+  #smooth-content {
+    position: static !important;
+    transform: none !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .cv-item {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

@@ -47,6 +47,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type C
 import { getGlassEngine, type GlassTempo } from './engine'
 import { GlassButton, type GlassButtonProps } from './glass-button'
 import { GlassLayer, lightGlass, useGlassTempo, type GlassOptics } from './glass-layer'
+import { usePanelDark } from './glass-surface'
 
 export { createAccordionController }
 
@@ -61,7 +62,7 @@ export type GlassAccordionProps = {
   bounce?: boolean
   /** `quick`: a pill grows into its card in 300 ms and shrinks in 250, tiles part and close in 250 with a subtler bounce (Emil Kowalski's timings), not 450 ms and about 650. Default: the page's tempo (`setGlassTempo`), else `default`. */
   tempo?: GlassTempo
-  /** The glass: how much tint covers the page (0–1, default 0.6: white on a light page, black on a dark one). */
+  /** The glass: how much tint covers the page (0–1, default 0.6: white on a light page; on a dark one the controls' grey, 0.7). */
   tint?: number
   /** The glass: how much the page is frosted, in px like CSS `blur()` (default 10.25). */
   blur?: number
@@ -121,8 +122,8 @@ const CORNER = 18
 
 /**
  * The accordion's own glass: that of every surface that opens over the page (Dialog's pane and
- * GlassPopup's surfaces have the same values). Card's saturation under a 60% tint (white, or
- * black on a dark page), a 10.25 px frost that lets 11% of the sharp page through and is a
+ * GlassPopup's surfaces have the same values). Card's saturation under a 60% tint (white, or the
+ * controls' own grey on a dark page: PANEL_DARK), a 10.25 px frost that lets 11% of the sharp page through and is a
  * little heavier at the rim, a bend that stays close to the edge, and a 0.3 px line: black at
  * 8% on light glass, white at 79% on dark. No light of its own: a pill, a card and a tile are
  * surfaces. (The up, down and close buttons are the kit's GlassButton, with its own glass.)
@@ -146,7 +147,7 @@ const OPTICS: GlassOptics = {
   cursorLight: false,
   shadow: 0,
 }
-const DARK = { tintColor: '#000000', borderColor: '#ffffff', borderAlpha: 0.79 }
+const DARK = { borderColor: '#ffffff', borderAlpha: 0.79 }
 /**
  * The tiles travel over a page that stays where it is. Each takes its picture of that page this
  * many px taller than itself, above and below (a tile only goes up and down), and reads from it
@@ -177,7 +178,7 @@ const TILE =
 // The look before the glass draws (first paint, and the permanent look without WebGL2).
 // Text follows the glass's own tone once it draws, so it reads on any backdrop.
 const FALLBACK =
-  'border border-black/8 bg-white/(--glass-accordion-tint) text-neutral-900 backdrop-blur-(--glass-accordion-blur) backdrop-saturate-150 dark:border-white/8 dark:bg-black/(--glass-accordion-tint) dark:text-white data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900'
+  'border border-black/8 bg-white/(--glass-accordion-tint) text-neutral-900 backdrop-blur-(--glass-accordion-blur) backdrop-saturate-150 dark:border-white/8 dark:bg-(--glass-accordion-dark) dark:text-white data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900'
 /** The answer clears as it comes: 0.3 s, from a 2 px blur and nothing to sharp, and back as it goes. */
 const ANSWER =
   'transition-[opacity,filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[closed]/panel:opacity-0 group-data-[closed]/panel:blur-[2px] group-data-[starting-style]/panel:opacity-0 group-data-[starting-style]/panel:blur-[2px] motion-reduce:blur-none! motion-reduce:transition-none'
@@ -190,18 +191,18 @@ const ANSWER =
  */
 const PILL = 'group/item w-fit rounded-[28px]'
 const FROST =
-  'bg-white/(--glass-accordion-tint) text-neutral-900 ring-1 ring-black/8 backdrop-blur-(--glass-accordion-blur) backdrop-saturate-150 dark:bg-black/(--glass-accordion-tint) dark:text-white dark:ring-white/8 data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900'
+  'bg-white/(--glass-accordion-tint) text-neutral-900 ring-1 ring-black/8 backdrop-blur-(--glass-accordion-blur) backdrop-saturate-150 dark:bg-(--glass-accordion-dark) dark:text-white dark:ring-white/8 data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900'
 const HEADING = 'flex rounded-[inherit] group-data-[open]/item:absolute group-data-[open]/item:start-0 group-data-[open]/item:top-0'
 /** The label gets out of the way at once (and out of the tab order as it has gone), and returns only after the card has mostly shrunk back, so it never spills over the card. */
 const LABEL =
-  'flex h-14 w-max origin-left cursor-pointer items-center gap-3 rounded-[inherit] ps-3.5 pe-8 text-left text-base font-medium whitespace-nowrap outline-none transition-[opacity,scale,visibility] delay-[200ms,200ms,0s] duration-[300ms,300ms,0s] ease-out focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3291FF] group-data-[open]/item:invisible group-data-[open]/item:scale-90 group-data-[open]/item:opacity-0 group-data-[open]/item:delay-[0s,0s,150ms] group-data-[open]/item:duration-[150ms,150ms,0s] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 motion-reduce:group-data-[open]/item:scale-100 rtl:origin-right'
+  'flex h-14 w-max origin-left cursor-pointer items-center gap-3 rounded-[inherit] ps-3.5 pe-8 text-left text-base font-medium whitespace-nowrap outline-none transition-[opacity,scale,visibility] delay-[200ms,200ms,0s] duration-[300ms,300ms,0s] ease-out focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-[#3291FF] group-data-[open]/item:invisible group-data-[open]/item:scale-90 group-data-[open]/item:opacity-0 group-data-[open]/item:delay-[0s,0s,150ms] group-data-[open]/item:duration-[150ms,150ms,0s] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 motion-reduce:group-data-[open]/item:scale-100 rtl:origin-right'
 const LABEL_QUICK =
-  'flex h-14 w-max origin-left cursor-pointer items-center gap-3 rounded-[inherit] ps-3.5 pe-8 text-left text-base font-medium whitespace-nowrap outline-none transition-[opacity,scale,visibility] delay-[150ms,150ms,0s] duration-[150ms,150ms,0s] ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3291FF] group-data-[open]/item:invisible group-data-[open]/item:scale-90 group-data-[open]/item:opacity-0 group-data-[open]/item:delay-[0s,0s,150ms] group-data-[open]/item:duration-[150ms,150ms,0s] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 motion-reduce:group-data-[open]/item:scale-100 rtl:origin-right'
+  'flex h-14 w-max origin-left cursor-pointer items-center gap-3 rounded-[inherit] ps-3.5 pe-8 text-left text-base font-medium whitespace-nowrap outline-none transition-[opacity,scale,visibility] delay-[150ms,150ms,0s] duration-[150ms,150ms,0s] ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-[#3291FF] group-data-[open]/item:invisible group-data-[open]/item:scale-90 group-data-[open]/item:opacity-0 group-data-[open]/item:delay-[0s,0s,150ms] group-data-[open]/item:duration-[150ms,150ms,0s] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 motion-reduce:group-data-[open]/item:scale-100 rtl:origin-right'
 /** The card's content is sized by its own text, not by the pill it grows out of. (It stays to be seen until the card has shrunk back: 450 ms, 250 when quick.) */
 const CARD =
-  'group/panel absolute start-0 top-0 w-max max-w-[min(25rem,100cqw-5rem)] rounded-[inherit] outline-none transition-[visibility] duration-[450ms] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3291FF] data-[open]:relative data-[closed]:not-[[hidden=until-found]]:invisible motion-reduce:transition-none'
+  'group/panel absolute start-0 top-0 w-max max-w-[min(25rem,100cqw-5rem)] rounded-[inherit] outline-none transition-[visibility] duration-[450ms] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-[#3291FF] data-[open]:relative data-[closed]:not-[[hidden=until-found]]:invisible motion-reduce:transition-none'
 const CARD_QUICK =
-  'group/panel absolute start-0 top-0 w-max max-w-[min(25rem,100cqw-5rem)] rounded-[inherit] outline-none transition-[visibility] duration-[250ms] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3291FF] data-[open]:relative data-[closed]:not-[[hidden=until-found]]:invisible motion-reduce:transition-none'
+  'group/panel absolute start-0 top-0 w-max max-w-[min(25rem,100cqw-5rem)] rounded-[inherit] outline-none transition-[visibility] duration-[250ms] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-[#3291FF] data-[open]:relative data-[closed]:not-[[hidden=until-found]]:invisible motion-reduce:transition-none'
 /** The content leaves fast, and arrives once the card has room for it. */
 const CONTENT =
   'flex flex-col gap-3 p-7 text-base text-pretty transition-[opacity,translate] delay-150 duration-[400ms] ease-out group-data-[closed]/panel:translate-y-4 group-data-[closed]/panel:opacity-0 group-data-[closed]/panel:delay-0 group-data-[closed]/panel:duration-150 group-data-[starting-style]/panel:translate-y-4 group-data-[starting-style]/panel:opacity-0 motion-reduce:group-data-[closed]/panel:translate-y-0 motion-reduce:group-data-[starting-style]/panel:translate-y-0'
@@ -617,7 +618,7 @@ function bindTiles(root: HTMLElement, feel: () => { k: number; c: number }) {
 
 // ── The parts ──
 
-export function GlassAccordion({ children, className = '', variant = 'pills', bounce = true, tint = TINT, blur = BLUR, optics, tempo, controller: given, onKeyDown, ...options }: GlassAccordionProps) {
+export function GlassAccordion({ children, className = '', variant = 'pills', bounce = true, tint: ownTint, blur = BLUR, optics, tempo, controller: given, onKeyDown, ...options }: GlassAccordionProps) {
   const root = useRef<HTMLDivElement>(null)
   const quick = useGlassTempo(tempo) === 'quick'
   // (Read on every frame: a change of tempo or bounce takes effect at once.)
@@ -633,6 +634,9 @@ export function GlassAccordion({ children, className = '', variant = 'pills', bo
   // The up, down and close buttons open and close through a controller: yours, or the accordion's own.
   const own = useMemo(() => createAccordionController(), [])
   const controller = given ?? own
+  const tint = ownTint ?? TINT
+  const panel = usePanelDark()
+  const darkTint = ownTint ?? panel.tint
   // Yours over the accordion's own; a line colour or opacity of yours applies to dark glass too.
   const glass = useMemo<Glass>(
     () => ({
@@ -643,11 +647,11 @@ export function GlassAccordion({ children, className = '', variant = 'pills', bo
       optics: {
         ...OPTICS,
         ...optics,
-        dark: { ...DARK, tint, ...(optics?.borderColor ? { borderColor: optics.borderColor } : null), ...(optics?.borderAlpha !== undefined ? { borderAlpha: optics.borderAlpha } : null), ...optics?.dark },
+        dark: { ...DARK, tintColor: panel.color, tint: darkTint, ...(optics?.borderColor ? { borderColor: optics.borderColor } : null), ...(optics?.borderAlpha !== undefined ? { borderAlpha: optics.borderAlpha } : null), ...optics?.dark },
       },
-      look: { '--glass-accordion-tint': `${Math.min(1, Math.max(0, tint)) * 100}%`, '--glass-accordion-blur': `${Math.max(0, blur)}px` } as CSSProperties,
+      look: { '--glass-accordion-tint': `${Math.min(1, Math.max(0, tint)) * 100}%`, '--glass-accordion-dark': `color-mix(in srgb, ${panel.color} ${Math.min(1, Math.max(0, darkTint)) * 100}%, transparent)`, '--glass-accordion-blur': `${Math.max(0, blur)}px` } as CSSProperties,
     }),
-    [variant, quick, tint, blur, optics],
+    [variant, quick, tint, blur, optics, panel, darkTint],
   )
   if (variant === 'tiles')
     return (
@@ -742,7 +746,7 @@ export function GlassAccordionTrigger({ children, className = '', ...rest }: Gla
     return (
       <AccordionHeader className="flex">
         <AccordionTrigger
-          className={`group/trigger flex flex-1 cursor-pointer items-start justify-between gap-4 rounded-lg py-2.5 text-left text-base font-semibold outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] data-[disabled]:cursor-not-allowed data-[disabled]:no-underline data-[disabled]:opacity-40 ${className}`}
+          className={`group/trigger flex flex-1 cursor-pointer items-start justify-between gap-4 rounded-lg py-2.5 text-left text-base font-semibold outline-none hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] data-[disabled]:cursor-not-allowed data-[disabled]:no-underline data-[disabled]:opacity-40 ${className}`}
           {...rest}
         >
           {children}

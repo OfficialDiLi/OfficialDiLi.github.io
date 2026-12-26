@@ -1,75 +1,62 @@
 'use client'
 
-import {
-  gsap,
-  MOTION_SAFE_QUERY,
-  ScrollSmoother,
-  ScrollTrigger,
-  SMOOTHER_READY_EVENT,
-  useGSAP,
-} from '@/lib/gsap'
+import { useEffect } from 'react'
+import { ScrollTrigger } from '@/lib/gsap'
 
 export function SmoothScrollProvider() {
-  useGSAP(() => {
-    const mm = gsap.matchMedia()
+  useEffect(() => {
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-    mm.add(MOTION_SAFE_QUERY, () => {
-      const wrapper = document.getElementById('smooth-wrapper')
-      const content = document.getElementById('smooth-content')
-      if (!wrapper || !content) return
-
-      const smoother = ScrollSmoother.create({
-        wrapper,
-        content,
-        smooth: 1.15,
-        smoothTouch: 0.1,
-        effects: false,
-        ignoreMobileResize: true,
+    const scrollToHash = (hash: string, smooth: boolean) => {
+      const target = document.querySelector(hash)
+      if (!target) return
+      const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - 76)
+      window.scrollTo({
+        top,
+        behavior: smooth && !prefersReduced ? 'smooth' : 'auto',
       })
+    }
 
-      window.dispatchEvent(new CustomEvent(SMOOTHER_READY_EVENT))
-
+    if (window.location.hash) {
       requestAnimationFrame(() => {
-        ScrollTrigger.refresh()
-        if (window.location.hash) {
-          const target = document.querySelector(window.location.hash)
-          if (target) {
-            smoother.scrollTo(target, false, 'top 72px')
-          }
-        }
+        scrollToHash(window.location.hash, false)
       })
+    }
 
-      const handleAnchorClick = (event: MouseEvent) => {
-        const anchor = (event.target as HTMLElement | null)?.closest('a')
-        if (!anchor) return
+    const handleAnchorClick = (event: MouseEvent) => {
+      const anchor = (event.target as HTMLElement | null)?.closest('a')
+      if (!anchor) return
 
-        const href = anchor.getAttribute('href')
-        if (!href) return
+      const href = anchor.getAttribute('href')
+      if (!href) return
 
-        let hash = ''
-        if (href.startsWith('#') && href.length > 1) {
-          hash = href
-        } else if (href.startsWith('/#') && window.location.pathname === '/') {
-          hash = href.slice(1)
-        }
-
-        if (!hash) return
-
-        const target = document.querySelector(hash)
-        if (!target) return
-
-        event.preventDefault()
-        smoother.scrollTo(target, true, 'top 72px')
-        window.history.pushState(null, '', hash)
+      let hash = ''
+      if (href.startsWith('#') && href.length > 1) {
+        hash = href
+      } else if (href.startsWith('/#') && window.location.pathname === '/') {
+        hash = href.slice(1)
       }
 
-      document.addEventListener('click', handleAnchorClick)
+      if (!hash) return
 
-      return () => {
-        document.removeEventListener('click', handleAnchorClick)
-        smoother.kill()
-      }
-    })
+      const target = document.querySelector(hash)
+      if (!target) return
+
+      event.preventDefault()
+      scrollToHash(hash, true)
+      window.history.pushState(null, '', hash)
+    }
+
+    document.addEventListener('click', handleAnchorClick)
+
+    const refreshId = window.setTimeout(() => {
+      ScrollTrigger.refresh()
+    }, 120)
+
+    return () => {
+      window.clearTimeout(refreshId)
+      document.removeEventListener('click', handleAnchorClick)
+    }
   }, [])
 
   return null

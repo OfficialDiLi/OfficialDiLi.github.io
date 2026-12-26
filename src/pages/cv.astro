@@ -1,0 +1,12 @@
+---
+import Layout from '../layouts/Layout.astro'
+import { CVDocument } from '@/components/portfolio/CVDocument'
+---
+<Layout
+  title="CV & Resume | Yahaya - OfficialDiLi"
+  description="Interactive and print-ready curriculum vitae of Yahaya Minkail Ibrahim (OfficialDiLi) covering applied AI, offline speech systems, AgriTech, and open-source engineering."
+>
+  <main>
+    <CVDocument client:load />
+  </main>
+</Layout>

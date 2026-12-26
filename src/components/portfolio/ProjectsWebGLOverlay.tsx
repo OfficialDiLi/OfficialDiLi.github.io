@@ -54,13 +54,20 @@ interface PlaneUniforms {
   uTextureSize: { value: Vector2 }
 }
 
+interface CachedSlotBox {
+  localLeft: number
+  localTop: number
+  width: number
+  height: number
+}
+
 interface PlaneRuntime {
   id: string
   mesh: Mesh
   material: ShaderMaterial
   uniforms: PlaneUniforms
   texture: CanvasTexture | null
-  prevLeft: number | null
+  box: CachedSlotBox | null
   velocity: number
   hover: number
   hoverTarget: number
@@ -230,7 +237,7 @@ export default function ProjectsWebGLOverlay({
       renderer = new WebGLRenderer({
         alpha: true,
         antialias: !isSoftwareGl,
-        powerPreference: 'high-performance',
+        powerPreference: 'low-power',
       })
     } catch {
       return
@@ -238,7 +245,7 @@ export default function ProjectsWebGLOverlay({
 
     renderer.outputColorSpace = SRGBColorSpace
     renderer.setClearColor(0x000000, 0)
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2))
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5))
     renderer.domElement.style.width = '100%'
     renderer.domElement.style.height = '100%'
     renderer.domElement.style.display = 'block'
@@ -249,7 +256,7 @@ export default function ProjectsWebGLOverlay({
     const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 1000)
     camera.position.set(0, 0, 100)
 
-    const sharedGeometry = new PlaneGeometry(1, 1, 32, 32)
+    const sharedGeometry = new PlaneGeometry(1, 1, 16, 16)
     const placeholderTexture = new DataTexture(new Uint8Array([2, 44, 34, 0]), 1, 1, RGBAFormat)
     placeholderTexture.needsUpdate = true
 
@@ -257,34 +264,47 @@ export default function ProjectsWebGLOverlay({
     const runtimes = new Map<string, PlaneRuntime>()
 
     const stageSize = { width: 1, height: 1 }
+    let stageViewportRect = stageEl.getBoundingClientRect()
 
-    const updateCameraAndRendererSize = () => {
-      const rect = stageEl.getBoundingClientRect()
-      const w = Math.max(1, Math.round(rect.width))
-      const h = Math.max(1, Math.round(rect.height))
-      if (w === stageSize.width && h === stageSize.height) return
-      stageSize.width = w
-      stageSize.height = h
+    const measureAllBoxes = () => {
+      stageViewportRect = stageEl.getBoundingClientRect()
+      const w = Math.max(1, Math.round(stageViewportRect.width))
+      const h = Math.max(1, Math.round(stageViewportRect.height))
 
-      renderer.setSize(w, h, false)
-      camera.left = -w * 0.5
-      camera.right = w * 0.5
-      camera.top = h * 0.5
-      camera.bottom = -h * 0.5
-      camera.updateProjectionMatrix()
+      if (w !== stageSize.width || h !== stageSize.height) {
+        stageSize.width = w
+        stageSize.height = h
+        renderer.setSize(w, h, false)
+        camera.left = -w * 0.5
+        camera.right = w * 0.5
+        camera.top = h * 0.5
+        camera.bottom = -h * 0.5
+        camera.updateProjectionMatrix()
+      }
 
       runtimes.forEach((rt) => {
         const slotEl = slotsRef.current.get(rt.id)
-        if (slotEl) {
-          const radius = parseFloat(window.getComputedStyle(slotEl).borderTopLeftRadius) || 16
-          rt.radius = radius
-          rt.uniforms.uRadius.value = radius
-          rt.prevLeft = null
+        if (!slotEl) {
+          rt.box = null
+          return
+        }
+        const rect = slotEl.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) {
+          rt.box = null
+          return
+        }
+        const radius = parseFloat(window.getComputedStyle(slotEl).borderTopLeftRadius) || 16
+        rt.radius = radius
+        rt.uniforms.uRadius.value = radius
+        rt.box = {
+          localLeft: rect.left - stageViewportRect.left,
+          localTop: rect.top - stageViewportRect.top,
+          width: rect.width,
+          height: rect.height,
         }
       })
     }
 
-    // Build plane + crisp schematic CanvasTexture for every known item
     itemsRef.current.forEach((item) => {
       const slotEl = slotsRef.current.get(item.id)
       const initialRadius = slotEl
@@ -337,7 +357,7 @@ export default function ProjectsWebGLOverlay({
         material,
         uniforms,
         texture: tex,
-        prevLeft: null,
+        box: null,
         velocity: 0,
         hover: 0,
         hoverTarget: 0,
@@ -349,45 +369,33 @@ export default function ProjectsWebGLOverlay({
       })
     })
 
-    updateCameraAndRendererSize()
+    measureAllBoxes()
 
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-    const stepAndRender = (dt: number, elapsedSec: number) => {
-      const rectStage = stageEl.getBoundingClientRect()
+    const stepAndRender = (dt: number, elapsedSec: number): boolean => {
       const activeIds = new Set(itemsRef.current.map((item) => item.id))
+      let keepAnimating = false
 
       runtimes.forEach((rt) => {
-        const slotEl = slotsRef.current.get(rt.id)
-        const isVisibleItem = activeIds.has(rt.id) && Boolean(slotEl)
+        const isVisibleItem = activeIds.has(rt.id) && rt.box !== null
         const isHiddenForOverlay = rt.id === hiddenIdRef.current
 
-        if (!isVisibleItem || !slotEl || isHiddenForOverlay) {
+        if (!isVisibleItem || !rt.box || isHiddenForOverlay) {
           rt.mesh.visible = false
           return
         }
 
-        const rect = slotEl.getBoundingClientRect()
-        if (rect.width <= 0 || rect.height <= 0) {
-          rt.mesh.visible = false
-          return
-        }
-
+        const { localLeft, localTop, width, height } = rt.box
         rt.mesh.visible = true
-        const localCenterX = rect.left - rectStage.left + rect.width * 0.5
-        const localCenterY = rect.top - rectStage.top + rect.height * 0.5
+
+        const localCenterX = localLeft + width * 0.5
+        const localCenterY = localTop + height * 0.5
         const worldX = localCenterX - stageSize.width * 0.5
         const worldY = -(localCenterY - stageSize.height * 0.5)
 
         rt.mesh.position.set(worldX, worldY, 0)
-        rt.mesh.scale.set(rect.width, rect.height, 1)
-
-        let rawVelocity = 0
-        if (rt.prevLeft !== null && dt > 0) {
-          const pxPerSec = (rect.left - rt.prevLeft) / Math.max(dt, 0.008)
-          rawVelocity += MathUtils.clamp(pxPerSec / 1800, -1, 1)
-        }
-        rt.prevLeft = rect.left
+        rt.mesh.scale.set(width, height, 1)
 
         if (!prefersReducedMotion && dt > 0 && rt.hoverTarget > 0.5) {
           const pointerDx = (rt.mouseX - rt.prevMouseX) / Math.max(dt, 0.016)
@@ -396,86 +404,41 @@ export default function ProjectsWebGLOverlay({
           rt.pointerVel = 0
         }
         rt.prevMouseX = rt.mouseX
-        rawVelocity = MathUtils.clamp(rawVelocity + rt.pointerVel, -1, 1)
 
         if (prefersReducedMotion) {
           rt.velocity = 0
           rt.hover = rt.hoverTarget
         } else {
-          rt.velocity = MathUtils.damp(rt.velocity, rawVelocity, 9, dt)
+          rt.velocity = MathUtils.damp(rt.velocity, rt.pointerVel, 9, dt)
           rt.hover = MathUtils.damp(rt.hover, rt.hoverTarget, 6, dt)
           rt.uniforms.uMouse.value.x = MathUtils.damp(rt.uniforms.uMouse.value.x, rt.mouseX, 8, dt)
           rt.uniforms.uMouse.value.y = MathUtils.damp(rt.uniforms.uMouse.value.y, rt.mouseY, 8, dt)
         }
 
+        if (rt.hover < 0.001 && rt.hoverTarget === 0) rt.hover = 0
+        if (Math.abs(rt.velocity) < 0.001) rt.velocity = 0
+
         rt.uniforms.uTime.value = prefersReducedMotion ? 0 : elapsedSec
-        rt.uniforms.uVelocity.value = Math.abs(rt.velocity) < 0.001 ? 0 : rt.velocity
+        rt.uniforms.uVelocity.value = rt.velocity
         rt.uniforms.uHover.value = rt.hover
-        rt.uniforms.uPlaneSize.value.set(rect.width, rect.height)
+        rt.uniforms.uPlaneSize.value.set(width, height)
+
+        if (
+          !prefersReducedMotion &&
+          (rt.hoverTarget > 0.5 ||
+            rt.hover > 0.001 ||
+            Math.abs(rt.velocity) > 0.001 ||
+            Math.abs(rt.uniforms.uMouse.value.x - rt.mouseX) > 0.002 ||
+            Math.abs(rt.uniforms.uMouse.value.y - rt.mouseY) > 0.002)
+        ) {
+          keepAnimating = true
+        }
       })
 
       renderer.render(scene, camera)
+      return keepAnimating
     }
 
-    syncOnceRef.current = () => {
-      updateCameraAndRendererSize()
-      stepAndRender(0.016, performance.now() * 0.001)
-    }
-
-    // Initial render + notify parent once drawn
-    stepAndRender(0, 0)
-    let readyCanceled = false
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (!readyCanceled) {
-          syncOnceRef.current?.()
-          onReadyRef.current()
-        }
-      })
-    })
-
-    // Pointer tracking
-    const handlePointerMove = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') return
-      runtimes.forEach((rt) => {
-        const el = slotsRef.current.get(rt.id)
-        if (!el || !itemsRef.current.some((item) => item.id === rt.id)) {
-          rt.hoverTarget = 0
-          return
-        }
-        const rect = el.getBoundingClientRect()
-        const inside =
-          e.clientX >= rect.left &&
-          e.clientX <= rect.right &&
-          e.clientY >= rect.top &&
-          e.clientY <= rect.bottom
-
-        if (inside && rect.width > 0 && rect.height > 0) {
-          rt.hoverTarget = 1
-          rt.mouseX = MathUtils.clamp((e.clientX - rect.left) / rect.width, 0, 1)
-          rt.mouseY = MathUtils.clamp(1 - (e.clientY - rect.top) / rect.height, 0, 1)
-        } else {
-          rt.hoverTarget = 0
-        }
-      })
-    }
-
-    const handlePointerLeave = () => {
-      runtimes.forEach((rt) => {
-        rt.hoverTarget = 0
-      })
-    }
-
-    window.addEventListener('pointermove', handlePointerMove, { passive: true })
-    document.addEventListener('mouseleave', handlePointerLeave, { passive: true })
-
-    const resizeObserver = new ResizeObserver(() => {
-      updateCameraAndRendererSize()
-      stepAndRender(0.016, performance.now() * 0.001)
-    })
-    resizeObserver.observe(stageEl)
-
-    // Animation loop gated by viewport visibility & overlay state
     let rafId: number | null = null
     let lastNow = performance.now()
 
@@ -486,8 +449,12 @@ export default function ProjectsWebGLOverlay({
       }
       const dt = Math.min((now - lastNow) * 0.001, 0.05)
       lastNow = now
-      stepAndRender(dt, now * 0.001)
-      rafId = requestAnimationFrame(tick)
+      const needsMore = stepAndRender(dt, now * 0.001)
+      if (needsMore) {
+        rafId = requestAnimationFrame(tick)
+      } else {
+        rafId = null
+      }
     }
 
     const startLoop = () => {
@@ -505,9 +472,84 @@ export default function ProjectsWebGLOverlay({
     }
 
     loopControlRef.current = { start: startLoop, stop: stopLoop }
-    if (isInViewRef.current && !hiddenIdRef.current) {
-      startLoop()
+
+    syncOnceRef.current = () => {
+      measureAllBoxes()
+      const needsMore = stepAndRender(0.016, performance.now() * 0.001)
+      if (needsMore) startLoop()
     }
+
+    stepAndRender(0, 0)
+    let readyCanceled = false
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (!readyCanceled) {
+          syncOnceRef.current?.()
+          onReadyRef.current()
+        }
+      })
+    })
+
+    const refreshStageViewport = () => {
+      stageViewportRect = stageEl.getBoundingClientRect()
+    }
+    window.addEventListener('scroll', refreshStageViewport, { passive: true })
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return
+      const localX = e.clientX - stageViewportRect.left
+      const localY = e.clientY - stageViewportRect.top
+      let hoveredAny = false
+
+      runtimes.forEach((rt) => {
+        const box = rt.box
+        if (!box || !itemsRef.current.some((item) => item.id === rt.id)) {
+          rt.hoverTarget = 0
+          return
+        }
+        const inside =
+          localX >= box.localLeft &&
+          localX <= box.localLeft + box.width &&
+          localY >= box.localTop &&
+          localY <= box.localTop + box.height
+
+        if (inside) {
+          hoveredAny = true
+          rt.hoverTarget = 1
+          rt.mouseX = MathUtils.clamp((localX - box.localLeft) / box.width, 0, 1)
+          rt.mouseY = MathUtils.clamp(1 - (localY - box.localTop) / box.height, 0, 1)
+        } else {
+          if (rt.hoverTarget > 0) hoveredAny = true
+          rt.hoverTarget = 0
+        }
+      })
+
+      if (hoveredAny) {
+        if (prefersReducedMotion) stepAndRender(0, 0)
+        else startLoop()
+      }
+    }
+
+    const handlePointerLeave = () => {
+      let hadHover = false
+      runtimes.forEach((rt) => {
+        if (rt.hoverTarget > 0 || rt.hover > 0.001) hadHover = true
+        rt.hoverTarget = 0
+      })
+      if (hadHover) {
+        if (prefersReducedMotion) stepAndRender(0, 0)
+        else startLoop()
+      }
+    }
+
+    stageEl.addEventListener('pointerenter', refreshStageViewport, { passive: true })
+    stageEl.addEventListener('pointermove', handlePointerMove, { passive: true })
+    stageEl.addEventListener('pointerleave', handlePointerLeave, { passive: true })
+
+    const resizeObserver = new ResizeObserver(() => {
+      syncOnceRef.current?.()
+    })
+    resizeObserver.observe(stageEl)
 
     return () => {
       readyCanceled = true
@@ -515,8 +557,10 @@ export default function ProjectsWebGLOverlay({
       loopControlRef.current = null
       syncOnceRef.current = null
       resizeObserver.disconnect()
-      window.removeEventListener('pointermove', handlePointerMove)
-      document.removeEventListener('mouseleave', handlePointerLeave)
+      window.removeEventListener('scroll', refreshStageViewport)
+      stageEl.removeEventListener('pointerenter', refreshStageViewport)
+      stageEl.removeEventListener('pointermove', handlePointerMove)
+      stageEl.removeEventListener('pointerleave', handlePointerLeave)
 
       runtimes.forEach((rt) => {
         scene.remove(rt.mesh)
@@ -533,12 +577,9 @@ export default function ProjectsWebGLOverlay({
     }
   }, [stageRef, slotsRef])
 
-  // Sync plane visibility, filter changes, and RAF pausing immediately
   useEffect(() => {
     syncOnceRef.current?.()
-    if (isInView && !hiddenProjectId) {
-      loopControlRef.current?.start()
-    } else {
+    if (!isInView || hiddenProjectId) {
       loopControlRef.current?.stop()
     }
   }, [isInView, hiddenProjectId, items])

@@ -24,6 +24,7 @@ import { Children, cloneElement, type ComponentProps, type ReactElement, type Re
 
 import type { GlassTempo } from './engine'
 import { GlassLayer, GlassSwap, type GlassMaterial } from './glass-layer'
+import { DEFAULT_SURFACE, useGlassSurface, type GlassSurface } from './glass-surface'
 
 export type GlassButtonSize = 'sm' | 'md' | 'lg' | 'xl'
 
@@ -31,6 +32,8 @@ export type GlassButtonProps = {
   children?: ReactNode
   /** Glass look. Default `clear`. */
   material?: GlassMaterial
+  /** Which glass: the kit's own `liquid`, the milky `frosted`, or `hybrid`, frosted with a brighter rim whose light follows the pointer (see glass-surface.tsx). Default: the nearest GlassSurfaceProvider's, else `hybrid` (`liquid` where you tint or tune the glass yourself). */
+  surface?: GlassSurface
   size?: GlassButtonSize
   /** An icon element (e.g. a Hugeicons icon). */
   icon?: ReactNode
@@ -64,6 +67,7 @@ const fallback: Record<GlassMaterial, string> = {
 export function GlassButton({
   children,
   material = 'clear',
+  surface,
   size = 'md',
   icon,
   iconPosition = 'end',
@@ -80,10 +84,12 @@ export function GlassButton({
   const own = asChild ? `${(Children.only(children) as ReactElement<{ className?: string }>).props.className ?? ''} ${className}` : className
   const corners = /(^|\s)!?rounded-/.test(own) ? '' : 'rounded-full'
   const classes = `inline-flex shrink-0 cursor-pointer items-center justify-center ${corners} font-semibold whitespace-nowrap select-none outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:opacity-40 [&_svg]:shrink-0 ${sizes[size]} ${fallback[material]}`
+  // (A tint of yours, how much or its colour, is that of `liquid`.)
+  const glass = useGlassSurface(surface, tint === undefined && !own.includes('--glass-tint') ? DEFAULT_SURFACE : 'liquid')
   // The glass layer must be the host's first child.
   const content = (label: ReactNode) => (
     <>
-      <GlassLayer material={material} tint={tint} pull={pull} />
+      <GlassLayer material={material} surface={glass} tint={tint} pull={pull} />
       {/* A label or an icon that changes comes in out of a blur, as in every glass button (GlassSwap). */}
       {icon && iconPosition === 'start' && <GlassSwap>{icon}</GlassSwap>}
       <GlassSwap>{label}</GlassSwap>

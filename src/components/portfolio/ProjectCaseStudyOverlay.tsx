@@ -11,7 +11,7 @@ import {
   Layers01Icon,
 } from '@hugeicons/core-free-icons'
 import { GlassButton } from '@/components/liquid-glass'
-import { Flip, gsap, ScrollSmoother, SplitText } from '@/lib/gsap'
+import { decipherText, Flip, gsap, ScrollSmoother, SplitText } from '@/lib/gsap'
 import type { ProjectItem } from './ProjectCard'
 
 export interface ActiveCaseStudyState {
@@ -25,8 +25,6 @@ interface ProjectCaseStudyOverlayProps {
   activeCaseStudy: ActiveCaseStudyState | null
   onClose: () => void
 }
-
-const SCRAMBLE_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 export default function ProjectCaseStudyOverlay({
   activeCaseStudy,
@@ -86,12 +84,13 @@ export default function ProjectCaseStudyOverlay({
     isTransitioningRef.current = true
     scrollContainer.scrollTop = 0
 
-    const eyebrowTargetText = `Case Study · ${project.index} · ${project.year}`
+    const eyebrowTargetText = `Case Study · ${project.categoryLabel} · ${project.year}`
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const doSpatialFlip = Boolean(sourceEl && canUseSpatialFlip())
 
     let splitCtx: gsap.Context | null = null
     let openTl: gsap.core.Timeline | null = null
+    let cancelEyebrow: (() => void) | null = null
     let disposed = false
 
     if (prefersReducedMotion) {
@@ -116,15 +115,11 @@ export default function ProjectCaseStudyOverlay({
 
       if (eyebrow) {
         gsap.set(eyebrow, { autoAlpha: 1 })
-        gsap.to(eyebrow, {
-          duration: 0.6,
-          ease: 'none',
-          scrambleText: {
-            text: eyebrowTargetText,
-            chars: SCRAMBLE_CHARS,
-            revealDelay: 0.08,
-            speed: 0.65,
-          },
+        cancelEyebrow = decipherText(eyebrow, eyebrowTargetText, {
+          duration: 0.48,
+          delay: 0.04,
+          cursorLength: 2,
+          cursorColor: '#f5f2ea',
         })
       }
 
@@ -231,6 +226,7 @@ export default function ProjectCaseStudyOverlay({
 
     return () => {
       disposed = true
+      cancelEyebrow?.()
       openTl?.kill()
       splitCtx?.revert()
     }
@@ -344,28 +340,26 @@ export default function ProjectCaseStudyOverlay({
       aria-label={`${project.title} — Case Study`}
       className="fixed inset-0 z-[80]"
     >
-      {/* Deep Emerald backdrop */}
+      {/* Obsidian Emerald backdrop */}
       <div
         ref={backdropRef}
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[#022c22] opacity-0"
-      >
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgba(16,185,129,0.16),transparent_48%),radial-gradient(circle_at_85%_82%,rgba(200,178,115,0.12),transparent_45%)]" />
-      </div>
+        className="pointer-events-none fixed inset-0 bg-[#031510] opacity-0"
+      />
 
       {/* Dedicated full-screen scroll container */}
       <div
         ref={scrollContainerRef}
-        className="fixed inset-0 overflow-y-auto overscroll-contain text-[#f9f7f1]"
+        className="fixed inset-0 overflow-y-auto overscroll-contain text-[#f5f2ea]"
       >
         {/* Sticky Top Bar */}
         <div
           ref={topBarRef}
-          className="invisible sticky top-0 z-30 border-b border-[#c8b273]/20 bg-[#022c22]/85 opacity-0 backdrop-blur-md"
+          className="invisible sticky top-0 z-30 border-b border-white/[0.08] bg-[#031510]/85 opacity-0 backdrop-blur-md"
         >
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
             <span className="truncate font-mono text-[11px] tracking-[0.18em] text-[#c8b273] uppercase tabular-nums sm:text-xs">
-              Case Study · {project.index} · {project.title}
+              Case Study · {project.title}
             </span>
 
             <div className="flex shrink-0 items-center gap-2.5">
@@ -373,7 +367,7 @@ export default function ProjectCaseStudyOverlay({
                 <GlassButton
                   asChild
                   size="sm"
-                  tint={0.18}
+                  surface="hybrid"
                   className="hidden sm:inline-flex font-semibold text-[#f9f7f1] whitespace-nowrap shrink-0"
                   icon={<HugeiconsIcon icon={ArrowUpRight01Icon} />}
                 >
@@ -386,7 +380,7 @@ export default function ProjectCaseStudyOverlay({
               <GlassButton
                 asChild
                 size="sm"
-                tint={0.18}
+                surface="hybrid"
                 className="hidden sm:inline-flex font-semibold text-[#f9f7f1] whitespace-nowrap shrink-0"
                 icon={<HugeiconsIcon icon={ArrowUpRight01Icon} />}
               >
@@ -415,20 +409,30 @@ export default function ProjectCaseStudyOverlay({
           <div className="relative mb-10 aspect-[16/10] w-full sm:mb-14 sm:h-[50vh] sm:aspect-auto">
             <div
               ref={heroMediaRef}
-              className="relative z-40 h-full w-full overflow-hidden rounded-3xl border border-[#c8b273]/30 bg-[#022c22] shadow-[0_28px_72px_rgba(1,16,12,0.72)]"
+              className={`relative z-40 h-full w-full overflow-hidden rounded-3xl border border-[#c8b273]/30 shadow-[0_28px_72px_rgba(1,16,12,0.72)] ${
+                project.previewImage ? 'bg-[#070a08]' : 'bg-[#031510]'
+              }`}
             >
               {imageSrc && (
                 <img
                   ref={heroImgRef}
                   src={imageSrc}
-                  alt={`${project.title} architecture schematic`}
-                  className="h-full w-full object-cover"
+                  alt={
+                    project.previewImage
+                      ? `${project.title} preview`
+                      : `${project.title} architecture schematic`
+                  }
+                  className={`h-full w-full ${
+                    project.previewImage ? 'object-contain p-2 sm:p-4' : 'object-cover'
+                  }`}
                 />
               )}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#022c22]/65 via-transparent to-transparent"
-              />
+              {!project.previewImage && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#031510]/65 via-transparent to-transparent"
+                />
+              )}
             </div>
           </div>
 
@@ -439,7 +443,7 @@ export default function ProjectCaseStudyOverlay({
                 ref={eyebrowRef}
                 className="invisible mb-4 inline-block font-mono text-xs font-semibold tracking-[0.2em] text-[#c8b273] uppercase tabular-nums opacity-0"
               >
-                {`Case Study · ${project.index} · ${project.year}`}
+                {`Case Study · ${project.categoryLabel} · ${project.year}`}
               </span>
 
               <h2
@@ -506,7 +510,7 @@ export default function ProjectCaseStudyOverlay({
               <div className="flex flex-col gap-9 lg:col-span-5">
                 <div data-case-reveal>
                   <span className="mb-3 block font-mono text-xs font-semibold tracking-[0.18em] text-[#c8b273] uppercase">
-                    01. Problem &amp; Constraints
+                    Problem &amp; Constraints
                   </span>
                   <p className="max-w-[58ch] text-sm leading-relaxed text-[#f9f7f1]/85 sm:text-base">
                     {project.problem}
@@ -515,7 +519,7 @@ export default function ProjectCaseStudyOverlay({
 
                 <div data-case-reveal>
                   <span className="mb-3 block font-mono text-xs font-semibold tracking-[0.18em] text-[#c8b273] uppercase">
-                    02. Outcome &amp; Highlights
+                    Outcome &amp; Highlights
                   </span>
                   <ul role="list" className="space-y-3">
                     {project.highlights.map((feature) => (
@@ -538,7 +542,7 @@ export default function ProjectCaseStudyOverlay({
               <div className="flex flex-col gap-9 lg:col-span-7">
                 <div data-case-reveal>
                   <span className="mb-3 block font-mono text-xs font-semibold tracking-[0.18em] text-[#c8b273] uppercase">
-                    03. Solution &amp; Architecture
+                    Solution &amp; Architecture
                   </span>
                   <p className="mb-4 max-w-[60ch] text-sm leading-relaxed text-[#f9f7f1]/90 sm:text-base">
                     {project.solution}
@@ -556,7 +560,7 @@ export default function ProjectCaseStudyOverlay({
                       className="text-[#c8b273]"
                     />
                     <span className="font-mono text-xs font-semibold tracking-[0.18em] text-[#c8b273] uppercase">
-                      04. Key Engineering Choices
+                      Key Engineering Choices
                     </span>
                   </div>
                   <div className="divide-y divide-[#c8b273]/15 border-t border-[#c8b273]/15">
@@ -586,7 +590,7 @@ export default function ProjectCaseStudyOverlay({
               <GlassButton
                 type="button"
                 size="md"
-                tint={0.18}
+                surface="hybrid"
                 className="font-semibold text-[#f9f7f1] whitespace-nowrap shrink-0"
                 icon={<HugeiconsIcon icon={ArrowLeft02Icon} />}
                 onClick={handleClose}
@@ -599,7 +603,7 @@ export default function ProjectCaseStudyOverlay({
                   <GlassButton
                     asChild
                     size="md"
-                    tint={0.2}
+                    surface="hybrid"
                     className="font-semibold text-[#f9f7f1] whitespace-nowrap shrink-0"
                     icon={<HugeiconsIcon icon={ArrowUpRight01Icon} />}
                   >
@@ -613,7 +617,7 @@ export default function ProjectCaseStudyOverlay({
                   asChild
                   size="md"
                   material="tinted"
-                  className="bg-[#c8b273] font-semibold text-[#022c22] whitespace-nowrap shrink-0"
+                  className="bg-[#c8b273] font-semibold text-[#031510] whitespace-nowrap shrink-0"
                   icon={<HugeiconsIcon icon={ArrowUpRight01Icon} />}
                 >
                   <a href={project.repoUrl} target="_blank" rel="noopener noreferrer">

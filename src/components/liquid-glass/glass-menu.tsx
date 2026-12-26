@@ -1,9 +1,10 @@
 'use client'
 
 // GlassMenu — a menu its button grows into. The button's glass is the menu: pressed, its outline
-// pours towards where the menu lies (below, above or beside it), the label goes, and the items
-// show as the glass opens over them. Closing runs the same path back, and a close turned round
-// half way carries on from where it is (GlassPopup with `opening: 'grow'`, `glass-popup.tsx`).
+// is thrown towards where the menu lies (below, above or beside it), swells into it, lands a
+// little past it and settles; the label goes, and the items come into focus under the glass.
+// Closing, it shrinks back into the button, and a close turned round half way carries on from
+// where it is (GlassPopup with `opening: 'grow'`, `glass-popup.tsx`; the motion is MENU in `engine.ts`).
 //
 //   <GlassMenu>
 //     <GlassMenuTrigger aria-label="More" className="w-12 px-0"><Ellipsis /></GlassMenuTrigger>
@@ -62,11 +63,14 @@ import { Children, useContext, type ComponentProps, type ReactElement, type Reac
 
 import { GlassCard } from './glass-card'
 import type { GlassTempo } from './engine'
-import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, SURFACE_CARD, useGlassPopup } from './glass-popup'
+import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, surfaceCard, useGlassPopup } from './glass-popup'
+import { usePanelDark, type GlassSurface } from './glass-surface'
 
 export type GlassMenuProps = MenuProps & {
   /** `quick`: it opens in 250 ms and shuts in 200 (Emil Kowalski's timings for a list that opens), the same motion played faster. Default: the page's tempo (`setGlassTempo`), else `default`, the time it was made with. */
   tempo?: GlassTempo
+  /** Which glass the control is made of: `hybrid`, the kit's own `liquid` or the milky `frosted` (see glass-surface.tsx). Default: the nearest GlassSurfaceProvider's, else `hybrid`. */
+  surface?: GlassSurface
 }
 
 export type GlassMenuTriggerProps = {
@@ -94,8 +98,8 @@ const SURFACE = 'min-w-44 rounded-3xl p-1.5 text-[15px] text-neutral-900 outline
 
 const icon = { 'aria-hidden': true, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 
-export function GlassMenu({ children, tempo, ...options }: GlassMenuProps) {
-  const popup = useGlassPopup({ opening: 'grow', tempo })
+export function GlassMenu({ children, tempo, surface, ...options }: GlassMenuProps) {
+  const popup = useGlassPopup({ opening: 'grow', tempo, surface })
   return (
     <Menu {...options}>
       <GlassPopupContext.Provider value={popup}>{children}</GlassPopupContext.Provider>
@@ -215,6 +219,7 @@ export function GlassMenuSubTrigger({ children, className = '', ...rest }: Glass
 /** The submenu: a card of the same glass beside its row. It fades in where it lies, and out again. */
 export function GlassMenuSubContent({ children, className = '', sideOffset = 14, alignOffset = -6, ...rest }: GlassMenuContentProps) {
   const tone = 'data-[glass-tone=dark]:[&_[data-destructive]]:text-red-400'
+  const dark = usePanelDark()
   return (
     <MenuSubContent
       data-glass-skip=""
@@ -223,7 +228,7 @@ export function GlassMenuSubContent({ children, className = '', sideOffset = 14,
       alignOffset={alignOffset}
       // (Never a scroll box: the glass is drawn a little past the card's own box.)
       // The glass of the menu it lies beside, not a card's own.
-      render={<GlassCard {...SURFACE_CARD} className={`${SURFACE} overflow-visible! origin-(--transform-origin) transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] data-[ending-style]:duration-100 data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 motion-reduce:scale-100! ${tone} ${className}`} />}
+      render={<GlassCard {...surfaceCard(dark)} className={`${SURFACE} overflow-visible! origin-(--transform-origin) transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] data-[ending-style]:duration-100 data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 motion-reduce:scale-100! ${tone} ${className}`} />}
       {...rest}
     >
       <div className="flex flex-col">{children}</div>

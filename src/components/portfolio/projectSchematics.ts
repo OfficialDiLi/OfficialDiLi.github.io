@@ -31,37 +31,8 @@ function drawRoundedRect(
 }
 
 function drawBaseField(ctx: CanvasRenderingContext2D) {
-  // Deep Emerald field
-  ctx.fillStyle = '#022c22'
-  ctx.fillRect(0, 0, WIDTH, HEIGHT)
-
-  // Center radial emerald & gold atmosphere
-  const centerGlow = ctx.createRadialGradient(
-    WIDTH * 0.5,
-    HEIGHT * 0.48,
-    24,
-    WIDTH * 0.5,
-    HEIGHT * 0.48,
-    WIDTH * 0.48
-  )
-  centerGlow.addColorStop(0, 'rgba(16, 185, 129, 0.28)')
-  centerGlow.addColorStop(0.55, 'rgba(200, 178, 115, 0.11)')
-  centerGlow.addColorStop(1, 'rgba(2, 44, 34, 0)')
-  ctx.fillStyle = centerGlow
-  ctx.fillRect(0, 0, WIDTH, HEIGHT)
-
-  // Secondary subtle corner warmth
-  const cornerGlow = ctx.createRadialGradient(
-    WIDTH * 0.82,
-    HEIGHT * 0.18,
-    0,
-    WIDTH * 0.82,
-    HEIGHT * 0.18,
-    420
-  )
-  cornerGlow.addColorStop(0, 'rgba(200, 178, 115, 0.14)')
-  cornerGlow.addColorStop(1, 'rgba(2, 44, 34, 0)')
-  ctx.fillStyle = cornerGlow
+  // Flat Obsidian Emerald field
+  ctx.fillStyle = '#031510'
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
 
   // Fine technical blueprint grid
@@ -119,13 +90,6 @@ function drawNlpSchematic(ctx: CanvasRenderingContext2D) {
 
   ctx.save()
   ctx.scale(sx, sy)
-
-  // Ambient aura around sequence nodes
-  const aura = ctx.createRadialGradient(240, 148, 16, 240, 148, 170)
-  aura.addColorStop(0, 'rgba(200, 178, 115, 0.16)')
-  aura.addColorStop(1, 'rgba(2, 44, 34, 0)')
-  ctx.fillStyle = aura
-  ctx.fillRect(0, 0, 480, 300)
 
   // Secondary emerald harmonic wave
   ctx.beginPath()

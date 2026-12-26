@@ -10,7 +10,7 @@ export function NavbarAction() {
       asChild
       size="sm"
       material="tinted"
-      className="bg-[#c8b273] text-[#022c22] font-semibold whitespace-nowrap shrink-0"
+      className="bg-[#c8b273] text-[#031510] font-semibold whitespace-nowrap shrink-0"
       icon={<HugeiconsIcon icon={ArrowUpRight01Icon} />}
     >
       <a

@@ -1,11 +1,10 @@
 'use client'
 
-import { useRef, useState } from 'react'
-import { GlassCard, GlassTabs } from '@/components/liquid-glass'
+import { useMemo, useRef, useState } from 'react'
+import { GlassSurfaceProvider, GlassTabs } from '@/components/liquid-glass'
 import {
   gsap,
   MOTION_SAFE_QUERY,
-  registerParallaxOrbs,
   scrambleBodyReveal,
   splitHeadingReveal,
   SplitText,
@@ -13,6 +12,12 @@ import {
 } from '@/lib/gsap'
 
 type SectionTab = 'vision' | 'journey' | 'now'
+
+const SECTION_TABS: readonly { value: SectionTab; label: string }[] = [
+  { value: 'vision', label: 'DiLi Vision' },
+  { value: 'journey', label: 'AI Journey' },
+  { value: 'now', label: 'Current Work' },
+]
 
 const FOCUS_PILLARS = [
   {
@@ -120,7 +125,23 @@ export function VisionAndJourney() {
   const aboutHeadingRef = useRef<HTMLHeadingElement>(null)
   const hasInteractedRef = useRef(false)
 
-  // ScrollTrigger entrance animations for Vision header and About principles
+  const styledTabOptions = useMemo(
+    () =>
+      SECTION_TABS.map((item) => ({
+        value: item.value,
+        label: (
+          <span
+            className={`whitespace-nowrap transition-colors ${
+              tab === item.value ? 'font-semibold text-[#031510]' : 'text-[#a9bbb3] hover:text-[#f5f2ea]'
+            }`}
+          >
+            {item.label}
+          </span>
+        ),
+      })),
+    [tab]
+  )
+
   useGSAP(
     () => {
       const mm = gsap.matchMedia()
@@ -197,13 +218,11 @@ export function VisionAndJourney() {
         )
 
         scrambleBodyReveal('.vision-lead-scramble', { trigger: 'self' })
-
         scrambleBodyReveal('.vision-card-scramble', { trigger: 'self' })
-
         scrambleBodyReveal('.about-lead-scramble', { trigger: 'self' })
 
         gsap.from('.about-row', {
-          x: -18,
+          x: -16,
           opacity: 0,
           duration: 0.45,
           stagger: 0.07,
@@ -218,10 +237,7 @@ export function VisionAndJourney() {
 
         scrambleBodyReveal('.about-row-scramble', { trigger: 'self' })
 
-        const cleanupParallax = registerParallaxOrbs(wrapperRef.current)
-
         return () => {
-          cleanupParallax()
           splits.forEach((s) => s.revert())
         }
       })
@@ -229,27 +245,26 @@ export function VisionAndJourney() {
     { scope: wrapperRef }
   )
 
-  // Animate tab cards, SplitText headings, and ScrambleText body text on tab switches
   useGSAP(
     () => {
       if (!hasInteractedRef.current || !tabContentRef.current) return
       const mm = gsap.matchMedia()
       mm.add(MOTION_SAFE_QUERY, () => {
         gsap.from('.vision-tab-card', {
-          y: 16,
+          y: 14,
           opacity: 0,
-          duration: 0.38,
-          stagger: 0.055,
+          duration: 0.36,
+          stagger: 0.05,
           ease: 'power2.out',
           clearProps: 'transform,opacity',
         })
 
         const tabSplits = splitHeadingReveal('.vision-card-heading', {
           mode: 'words',
-          stagger: 0.03,
-          duration: 0.4,
+          stagger: 0.025,
+          duration: 0.38,
         })
-        scrambleBodyReveal('.vision-card-scramble', { staggerDelay: 0.05 })
+        scrambleBodyReveal('.vision-card-scramble', { staggerDelay: 0.04 })
 
         return () => {
           tabSplits.forEach((s) => s.revert())
@@ -260,198 +275,185 @@ export function VisionAndJourney() {
   )
 
   return (
-    <div ref={wrapperRef}>
-      <section
-        id="vision"
-        className="relative isolate overflow-hidden bg-[#022c22] py-24 text-[#f9f7f1]"
-      >
-        {/* Crisp gradient shapes behind clear GlassCards so rims refract real colour */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-          <span data-parallax-speed="0.88" className="absolute -top-24 left-[12%] size-80 rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.34)_0%,transparent_70%)]" />
-          <span data-parallax-speed="1.12" className="absolute top-1/3 right-[8%] size-96 rounded-full bg-[radial-gradient(circle,rgba(200,178,115,0.24)_0%,transparent_70%)]" />
-          <span data-parallax-speed="0.94" className="absolute -bottom-24 left-[45%] size-80 rounded-full bg-[radial-gradient(circle,rgba(5,150,105,0.28)_0%,transparent_70%)]" />
-        </div>
+    <GlassSurfaceProvider surface="hybrid">
+      <div ref={wrapperRef} className="text-[#f5f2ea]">
+        <section
+          id="vision"
+          className="relative isolate overflow-hidden border-t border-white/[0.08] py-20 sm:py-24"
+        >
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="vision-header flex flex-col items-start justify-between gap-8 md:flex-row md:items-end">
+              <div className="max-w-2xl">
+                <p className="font-mono text-xs font-medium uppercase tracking-[0.16em] text-[#c8b273]">
+                  Vision &amp; Research
+                </p>
+                <h2
+                  ref={visionHeadingRef}
+                  className="mt-3 text-balance text-3xl font-bold tracking-tight text-[#f5f2ea] sm:text-4xl"
+                >
+                  DiLi —{' '}
+                  <span className="font-serif font-normal italic text-[#c8b273]">
+                    Smarter Living Phygitally
+                  </span>
+                </h2>
+                <p className="vision-lead-scramble mt-4 text-base leading-relaxed text-[#a9bbb3] sm:text-lg">
+                  Harmonizing everyday life with intelligent technology for smarter homes, productive
+                  farms, and digitally fluent communities across Africa.
+                </p>
+              </div>
 
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="vision-header flex flex-col items-center justify-between gap-8 md:flex-row md:items-end">
-            <div className="max-w-2xl">
-              <p className="text-xs font-semibold tracking-[0.18em] text-[#c8b273] uppercase">
-                Vision &amp; Research
-              </p>
-              <h2
-                ref={visionHeadingRef}
-                className="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-4xl"
-              >
-                DiLi — <span className="font-serif font-normal italic text-[#c8b273]">Smarter Living Phygitally</span>
-              </h2>
-              <p className="vision-lead-scramble mt-4 text-base leading-relaxed text-[#f9f7f1]/80 sm:text-lg">
-                Harmonizing everyday life with intelligent technology for smarter homes, productive
-                farms, and digitally fluent communities across Africa.
-              </p>
+              <div className="-mx-2 -my-3 max-w-full overflow-x-auto px-2 py-3 sm:m-0 sm:overflow-visible sm:p-0">
+                <GlassTabs<SectionTab>
+                  aria-label="Vision and AI journey tabs"
+                  size="lg"
+                  surface="hybrid"
+                  value={tab}
+                  onValueChange={(v) => {
+                    hasInteractedRef.current = true
+                    setTab(v)
+                  }}
+                  highlightClassName="bg-[#c8b273]"
+                  className="bg-[#06241b]/80"
+                  options={styledTabOptions}
+                />
+              </div>
             </div>
 
-            <GlassTabs
-              aria-label="Vision and AI journey tabs"
-              size="lg"
-              value={tab}
-              onValueChange={(v) => {
-                hasInteractedRef.current = true
-                setTab(v as SectionTab)
-              }}
-              highlightClassName="bg-[#c8b273]"
-              className="bg-[#f9f7f1]/95 shadow-md"
-              options={[
-                { value: 'vision', label: 'DiLi Vision' },
-                { value: 'journey', label: 'AI Journey' },
-                { value: 'now', label: 'Current Work' },
-              ]}
-            />
-          </div>
-
-          <div ref={tabContentRef} className="mt-12">
-            {tab === 'vision' && (
-              <div className="grid gap-6 lg:grid-cols-12">
-                <div className="vision-tab-card lg:col-span-5">
-                  <GlassCard
-                    tint={0}
-                    blur={3}
-                    className="flex h-full flex-col justify-between rounded-3xl border-white/25 p-8 text-[#f9f7f1]"
-                  >
+            <div ref={tabContentRef} className="mt-12">
+              {tab === 'vision' && (
+                <div className="grid gap-5 lg:grid-cols-12">
+                  <article className="vision-tab-card flex h-full flex-col justify-between rounded-3xl border border-white/[0.10] bg-[#06241b]/88 p-7 backdrop-blur-[2px] transition-colors duration-200 hover:border-[#c8b273]/30 sm:p-8 lg:col-span-5">
                     <div>
-                      <p className="text-xs font-semibold tracking-[0.16em] text-[#c8b273] uppercase">
+                      <p className="font-mono text-xs font-medium uppercase tracking-[0.16em] text-[#c8b273]">
                         Mission
                       </p>
-                      <h3 className="vision-card-heading mt-3 text-2xl font-bold leading-snug">
+                      <h3 className="vision-card-heading mt-3 text-2xl font-bold leading-snug text-[#f5f2ea]">
                         Merge physical living with digital intelligence.
                       </h3>
-                      <p className="vision-card-scramble mt-4 text-base leading-relaxed text-[#f9f7f1]/85">
+                      <p className="vision-card-scramble mt-4 text-base leading-relaxed text-[#a9bbb3]">
                         Build tools, platforms, and open research communities that make intelligent
                         systems accessible, culturally grounded, and impactful on the ground.
                       </p>
                     </div>
-                    <p className="mt-8 border-t border-white/15 pt-4 font-mono text-xs tabular-nums text-[#c8b273]">
+                    <p className="mt-8 border-t border-white/[0.08] pt-4 font-mono text-xs tabular-nums text-[#c8b273]">
                       04 Core Focus Areas
                     </p>
-                  </GlassCard>
-                </div>
+                  </article>
 
-                <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
-                  {FOCUS_PILLARS.map((item) => (
-                    <div key={item.index} className="vision-tab-card">
-                      <GlassCard
-                        tint={0}
-                        blur={3}
-                        className="h-full rounded-2xl border-white/25 p-6 text-[#f9f7f1]"
+                  <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
+                    {FOCUS_PILLARS.map((item) => (
+                      <article
+                        key={item.index}
+                        className="vision-tab-card h-full rounded-2xl border border-white/[0.10] bg-[#06241b]/88 p-6 backdrop-blur-[2px] transition-colors duration-200 hover:border-[#c8b273]/30 hover:bg-[#0a3125]/92"
                       >
-                        <span className="font-mono text-xs font-semibold tabular-nums text-[#c8b273]">
-                          {item.index}
-                        </span>
-                        <h4 className="vision-card-heading mt-2 text-lg font-semibold">{item.title}</h4>
-                        <p className="vision-card-scramble mt-2 text-sm leading-relaxed text-[#f9f7f1]/80">
+                        <h4 className="vision-card-heading text-lg font-semibold text-[#f5f2ea]">
+                          {item.title}
+                        </h4>
+                        <p className="vision-card-scramble mt-2 text-sm leading-relaxed text-[#a9bbb3]">
                           {item.detail}
                         </p>
-                      </GlassCard>
-                    </div>
-                  ))}
+                      </article>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {tab === 'journey' && (
-              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {AI_PILLARS.map((pillar) => (
-                  <div key={pillar.index} className="vision-tab-card">
-                    <GlassCard
-                      tint={0}
-                      blur={3}
-                      className="h-full rounded-2xl border-white/25 p-6 text-[#f9f7f1]"
+              {tab === 'journey' && (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {AI_PILLARS.map((pillar) => (
+                    <article
+                      key={pillar.index}
+                      className="vision-tab-card h-full rounded-2xl border border-white/[0.10] bg-[#06241b]/88 p-6 backdrop-blur-[2px] transition-colors duration-200 hover:border-[#c8b273]/30 hover:bg-[#0a3125]/92"
                     >
-                      <span className="font-mono text-xs font-semibold tabular-nums text-[#c8b273]">
-                        {pillar.index}
-                      </span>
-                      <h3 className="vision-card-heading mt-2 text-xl font-bold">{pillar.title}</h3>
-                      <p className="vision-card-scramble mt-2 text-sm leading-relaxed text-[#f9f7f1]/80">
+                      <h3 className="vision-card-heading text-xl font-bold text-[#f5f2ea]">
+                        {pillar.title}
+                      </h3>
+                      <p className="vision-card-scramble mt-2 text-sm leading-relaxed text-[#a9bbb3]">
                         {pillar.summary}
                       </p>
-                    </GlassCard>
+                    </article>
+                  ))}
+                </div>
+              )}
+
+              {tab === 'now' && (
+                <div className="space-y-5">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {NOW_ITEMS.map((item) => (
+                      <article
+                        key={item.label}
+                        className="vision-tab-card h-full rounded-2xl border border-white/[0.10] bg-[#06241b]/88 p-6 backdrop-blur-[2px] transition-colors duration-200 hover:border-[#c8b273]/30 hover:bg-[#0a3125]/92"
+                      >
+                        <h3 className="vision-card-heading text-lg font-semibold text-[#f5f2ea]">
+                          {item.label}
+                        </h3>
+                        <p className="vision-card-scramble mt-2 text-sm leading-relaxed text-[#a9bbb3]">
+                          {item.value}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="vision-tab-card rounded-2xl border border-[#c8b273]/25 bg-[#06241b]/88 px-6 py-5 text-center backdrop-blur-[2px]">
+                    <p className="vision-card-scramble text-base font-medium text-[#f5f2ea]">
+                      <span className="font-semibold text-[#c8b273]">Core conviction:</span>{' '}
+                      Africa&apos;s next defining leap will be built in code, data, and indigenous
+                      context—and I am committed to helping engineer it.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Engineering Principles Bento — over live full ASCII field */}
+        <section
+          id="about"
+          className="border-t border-white/[0.08] py-20 sm:py-24"
+        >
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="grid gap-10 lg:grid-cols-12 lg:gap-12">
+              <div className="about-header flex flex-col justify-between gap-8 lg:col-span-5">
+                <div>
+                  <p className="font-mono text-xs font-medium uppercase tracking-[0.16em] text-[#c8b273]">
+                    About &amp; Principles
+                  </p>
+                  <h2
+                    ref={aboutHeadingRef}
+                    className="mt-3 text-balance text-3xl font-bold tracking-tight text-[#f5f2ea] sm:text-4xl"
+                  >
+                    Engineering grounded in curiosity and community.
+                  </h2>
+                  <p className="about-lead-scramble mt-4 text-base leading-relaxed text-[#a9bbb3]">
+                    Combining computational rigor with real-world problem solving across Nigeria&apos;s
+                    evolving technology and agricultural landscape.
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-white/[0.10] bg-[#06241b]/88 p-5 backdrop-blur-[2px]">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#c8b273]">
+                    Current Direction
+                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-[#f5f2ea]/90">
+                    Researching African indigenous NLP benchmarks, low-bandwidth AgriTech diagnostics,
+                    and resilient computational interfaces.
+                  </p>
+                </div>
+              </div>
+
+              <div className="about-list divide-y divide-white/[0.08] rounded-3xl border border-white/[0.10] bg-[#06241b]/88 px-6 backdrop-blur-[2px] sm:px-8 lg:col-span-7">
+                {ABOUT_PRINCIPLES.map((item) => (
+                  <div key={item.number} className="about-row py-5">
+                    <p className="about-row-scramble text-base font-medium leading-relaxed text-[#f5f2ea]">
+                      {item.text}
+                    </p>
                   </div>
                 ))}
               </div>
-            )}
-
-            {tab === 'now' && (
-              <div className="space-y-6">
-                <div className="grid gap-5 sm:grid-cols-2">
-                  {NOW_ITEMS.map((item, idx) => (
-                    <div key={item.label} className="vision-tab-card">
-                      <GlassCard
-                        tint={0}
-                        blur={3}
-                        className="h-full rounded-2xl border-white/25 p-6 text-[#f9f7f1]"
-                      >
-                        <span className="font-mono text-xs font-semibold tabular-nums text-[#c8b273]">
-                          0{idx + 1}
-                        </span>
-                        <h3 className="vision-card-heading mt-2 text-lg font-semibold">{item.label}</h3>
-                        <p className="vision-card-scramble mt-2 text-sm leading-relaxed text-[#f9f7f1]/85">
-                          {item.value}
-                        </p>
-                      </GlassCard>
-                    </div>
-                  ))}
-                </div>
-                <div className="vision-tab-card">
-                  <GlassCard
-                    tint={0}
-                    blur={3}
-                    className="rounded-2xl border-white/25 px-6 py-5 text-center text-[#f9f7f1]"
-                  >
-                    <p className="vision-card-scramble text-base font-medium">
-                      <span className="font-semibold text-[#c8b273]">Core conviction:</span> Africa&apos;s next defining leap will be built in code, data, and indigenous context—and I am committed to helping engineer it.
-                    </p>
-                  </GlassCard>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* About Section: Clean Editorial Surface with Hairline Dividers */}
-      <section id="about" className="bg-[#f9f7f1] py-24 text-[#022c22]">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="grid gap-12 lg:grid-cols-12">
-            <div className="about-header lg:col-span-5">
-              <p className="text-xs font-semibold tracking-[0.18em] text-[#064e3b] uppercase">
-                About
-              </p>
-              <h2
-                ref={aboutHeadingRef}
-                className="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-4xl"
-              >
-                Engineering grounded in curiosity and community.
-              </h2>
-              <p className="about-lead-scramble mt-4 text-base leading-relaxed text-[#022c22]/75">
-                Combining computational rigor with real-world problem solving across Nigeria&apos;s
-                evolving technology and agricultural landscape.
-              </p>
-            </div>
-
-            <div className="about-list divide-y divide-[#022c22]/12 border-y border-[#022c22]/12 lg:col-span-7">
-              {ABOUT_PRINCIPLES.map((item) => (
-                <div key={item.number} className="about-row flex items-baseline gap-6 py-5">
-                  <span className="font-mono text-sm font-semibold tabular-nums text-[#064e3b]">
-                    {item.number}
-                  </span>
-                  <p className="about-row-scramble text-base font-medium leading-relaxed text-[#022c22]">
-                    {item.text}
-                  </p>
-                </div>
-              ))}
             </div>
           </div>
-        </div>
-      </section>
-    </div>
+        </section>
+      </div>
+    </GlassSurfaceProvider>
   )
 }

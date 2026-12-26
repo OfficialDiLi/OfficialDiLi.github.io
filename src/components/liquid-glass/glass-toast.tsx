@@ -40,10 +40,11 @@ import { Toast, ToastAction, ToastClose, ToastDescription, ToastRegion, ToastTit
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type FocusEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
-import { getGlassEngine } from './engine'
+import { announceGlass, getGlassEngine } from './engine'
 import { GlassButton } from './glass-button'
-import { GATHER, canGather, gatherPage } from './glass-gather'
+import { GATHER, canGather, gatherPage, warmGather } from './glass-gather'
 import { GLASS_REVEAL, GlassLayer, GlassReveal, type GlassOptics } from './glass-layer'
+import { usePanelDark } from './glass-surface'
 
 export { createToaster, toast } from '@ui-sdk/react/toast'
 export type { ToastData as GlassToastData } from '@ui-sdk/react/toast'
@@ -59,7 +60,7 @@ export type GlassToasterProps = {
   title?: ReactNode
   /** The words on the header's buttons, in the page's language (default `{ less: 'Show less', clear: 'Clear' }`). */
   labels?: { less?: string; clear?: string }
-  /** The toasts' glass: how much tint covers the page (0–1, default 0.6: white on a light page, black on a dark one). */
+  /** The toasts' glass: how much tint covers the page (0–1, default 0.6: white on a light page; on a dark one the controls' grey, 0.7). */
   tint?: number
   /** The toasts' glass: how much the page is frosted, in px like CSS `blur()` (default 10.25). */
   blur?: number
@@ -81,16 +82,18 @@ export type GlassToastProps = {
 /**
  * The toast's own glass: that of every surface that opens over the page (Dialog's pane,
  * GlassPopup's surfaces and the accordion have the same values). Card's saturation under a 60%
- * tint (white, or black on a dark page), a 10.25 px frost that lets 11% of the sharp page through
- * and is a little heavier at the rim, a bend that stays close to the edge, and a 0.3 px line:
- * black at 8% on light glass, white at 79% on dark. No light of its own: a toast is a surface.
+ * tint (white, or the controls' own grey on a dark page: PANEL_DARK), a 10.25 px frost that lets 11% of the sharp page through
+ * and is a little heavier at the rim, a bend that stays close to the edge, in the frame of a
+ * frosted Card (`frame`): the light on its rim, the dark line outside it, and its corners. No
+ * light of its own: a toast is a surface.
  */
 const TINT = 0.6
 const BLUR = 10.25
 const OPTICS: GlassOptics = {
   bendMode: 'radial',
+  frame: true,
   borderColor: '#000000',
-  borderAlpha: 0.08,
+  borderAlpha: 0,
   borderWidth: 0.3,
   frostMix: 0.89,
   frostEdge: 1.15,
@@ -104,13 +107,13 @@ const OPTICS: GlassOptics = {
   cursorLight: false,
   shadow: 0,
 }
-const DARK = { tintColor: '#000000', borderColor: '#ffffff', borderAlpha: 0.79 }
+const DARK = { borderColor: '#ffffff', borderAlpha: 0 }
 /**
  * The toasts travel over a page that stays where it is: back as a newer one arrives, apart as
  * the stack opens, aside under a swipe. Each takes its picture of that page this many px wider
  * than itself and reads from it while it moves, instead of picturing the page again on every
  * frame; one that goes further takes one more. A toast keeps its width (`fixedWidth`), so its
- * canvas ends 8 px past it: on a phone a toast stands 16 px from the edge of the screen, and
+ * canvas ends 14 px past it: on a phone a toast stands 16 px from the edge of the screen, and
  * nothing of it may reach past that edge (iOS would count it into the width of the page).
  */
 const SLACK = { x: 96, y: 240, fixedWidth: true }
@@ -198,7 +201,7 @@ function springEasing({ mass, stiffness, damping }: { mass: number; stiffness: n
 // The look before the glass draws (first paint, and the permanent look without WebGL2).
 // Text follows the glass's own tone once it draws, so it reads on any backdrop.
 const FALLBACK =
-  'border border-black/8 bg-white/(--glass-toast-tint) text-neutral-900 backdrop-blur-(--glass-toast-blur) backdrop-saturate-150 dark:border-white/8 dark:bg-black/(--glass-toast-tint) dark:text-white data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900'
+  'border border-black/8 bg-white/(--glass-toast-tint) text-neutral-900 backdrop-blur-(--glass-toast-blur) backdrop-saturate-150 dark:border-white/8 dark:bg-(--glass-toast-dark) dark:text-white data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900'
 /**
  * A toast's place in the stack, from what UI SDK measures (`--toast-index`, `--toast-offset`,
  * `--toast-height`, `--toast-front-height`, and the region's `--toast-count` and
@@ -228,7 +231,7 @@ const MOTION =
   '[transition:translate_.45s_cubic-bezier(.22,1,.36,1),scale_.45s_cubic-bezier(.22,1,.36,1),height_.45s_cubic-bezier(.22,1,.36,1),opacity_.25s_ease-out] data-[arriving]:[transition:opacity_.2s_ease-out_var(--glass-toast-wait),scale_var(--glass-toast-time,.6s)_var(--glass-toast-spring,linear(0,0.094,0.303,0.54,0.752,0.914,1.02,1.076,1.094,1.089,1.07,1.048,1.027,1.011,1,0.993,0.991,0.991,0.993,0.995,1))_var(--glass-toast-wait),translate_.45s_cubic-bezier(.22,1,.36,1),height_.45s_cubic-bezier(.22,1,.36,1)] data-[starting-style]:opacity-0 data-[starting-style]:[transition:none] data-[starting-style]:data-[front]:[scale:var(--glass-toast-from,0.8)] data-[ending-style]:opacity-0 motion-safe:data-[ending-style]:[scale:calc((1-(1-var(--glass-toast-open))*var(--glass-toast-index,var(--toast-index))*0.05)*var(--glass-toast-leave-scale,1.03))] data-[ending-style]:[transition:opacity_var(--glass-toast-leave,.15s)_ease-out,scale_var(--glass-toast-leave,.15s)_ease-out,translate_.3s_cubic-bezier(.32,.72,0,1)] data-[ending-style]:data-[swipe-direction=left]:[translate:-110%_var(--y)] data-[ending-style]:data-[swipe-direction=right]:[translate:110%_var(--y)] data-[ending-style]:data-[swipe-direction=up]:[translate:0_calc(var(--y)-100%)] data-[ending-style]:data-[swipe-direction=down]:[translate:0_calc(var(--y)+100%)] data-[swiping]:[transition:none] motion-reduce:[transition-property:opacity]! motion-reduce:[transition-delay:0s]!'
 /** The buttons on a toast: the action is a soft pill in the toast's own tone, the cancel plain text. */
 const BUTTON =
-  'inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap outline-none transition-[background-color,scale,opacity] duration-150 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] active:scale-[0.97] motion-reduce:active:scale-100 data-[pending]:opacity-60'
+  'inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap outline-none transition-[background-color,scale,opacity] duration-150 select-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] active:scale-[0.97] motion-reduce:active:scale-100 data-[pending]:opacity-60'
 
 type Glass = { tint: number; blur: number; optics: GlassOptics; side: 'top' | 'bottom'; gather: boolean; moved: (host: HTMLElement | null) => void; seen: (region: HTMLElement) => void }
 const GlassContext = createContext<Glass | null>(null)
@@ -275,12 +278,50 @@ function useFollow() {
 }
 
 /**
+ * One place on the screen has news at a time. Every toaster on the page stands here with its
+ * queue and its place (`side` and `align`); when a toast arrives in one of them (a toast it has
+ * not shown before, not one updated), those standing elsewhere with a queue of their own are
+ * cleared, and their toasts leave as they always do (`dismiss()`, as the list's Clear button
+ * has it). A stack in the same place, or one showing the same queue, is left alone.
+ */
+type Stand = { toaster: typeof pageToaster; place: string }
+const stands = new Set<Stand>()
+function useOneStand(toaster: typeof pageToaster, place: string) {
+  useEffect(() => {
+    const stand: Stand = { toaster, place }
+    stands.add(stand)
+    let seen = new Set(toaster.toasts().map((item) => item.id))
+    const stop = toaster.subscribe(() => {
+      const ids = toaster.toasts().map((item) => item.id)
+      const arrived = ids.some((id) => !seen.has(id))
+      seen = new Set(ids)
+      if (!arrived) return
+      for (const other of stands) {
+        if (other.place !== place && other.toaster !== toaster && other.toaster.toasts().length) other.toaster.dismiss()
+      }
+    })
+    return () => {
+      stop()
+      stands.delete(stand)
+    }
+  }, [toaster, place])
+}
+
+/**
  * The stack of toasts. Place it once, near the root of your app; `toast()` then shows a toast
  * from anywhere. It stands in the top layer, 16 px from the edges of the screen: at the end of the top
  * edge (the top right corner), or on the side and the end you give it.
  */
-export function GlassToaster({ children, gather = true, offset = 16, title, labels, tint = TINT, blur = BLUR, optics, className = '', side = 'top', align = 'end', expanded = false, toaster, ...rest }: GlassToasterProps) {
+export function GlassToaster({ children, gather = true, offset = 16, title, labels, tint: ownTint, blur = BLUR, optics, className = '', side = 'top', align = 'end', expanded = false, toaster, ...rest }: GlassToasterProps) {
   const moved = useFollow()
+  const tint = ownTint ?? TINT
+  const panel = usePanelDark()
+  const darkTint = ownTint ?? panel.tint
+  // The program of a toast's glass is ready before the first one arrives.
+  useEffect(() => announceGlass('frame', 'bend', 'pass'), [])
+  // So is what the page leans in with.
+  useEffect(() => (gather ? warmGather() : undefined), [gather])
+  useOneStand(toaster ?? pageToaster, `${side} ${align}`)
   // The stack is a pile until it is pressed, then a list until it is told to show less.
   const [listed, setListed] = useState(false)
   const [region, setRegion] = useState<HTMLElement | null>(null)
@@ -321,7 +362,12 @@ export function GlassToaster({ children, gather = true, offset = 16, title, labe
     const timer = window.setTimeout(() => setKept(false), 320)
     return () => clearTimeout(timer)
   }, [count])
-  // Yours over the toast's own; a line colour or opacity of yours applies to dark glass too.
+  // Yours over the toast's own; a line colour, width or opacity of yours draws that line inside the frame, on dark glass too.
+  const line = (alpha: number) => ({
+    ...(optics?.borderColor !== undefined || optics?.borderWidth !== undefined ? { borderAlpha: alpha } : null),
+    ...(optics?.borderColor !== undefined ? { borderColor: optics.borderColor } : null),
+    ...(optics?.borderAlpha !== undefined ? { borderAlpha: optics.borderAlpha } : null),
+  })
   const glass = useMemo<Glass>(
     () => ({
       tint,
@@ -330,10 +376,10 @@ export function GlassToaster({ children, gather = true, offset = 16, title, labe
       gather,
       moved,
       seen: setRegion,
-      optics: { ...OPTICS, ...optics, dark: { ...DARK, ...(optics?.borderColor ? { borderColor: optics.borderColor } : null), ...(optics?.borderAlpha !== undefined ? { borderAlpha: optics.borderAlpha } : null), ...optics?.dark } },
+      optics: { ...OPTICS, ...line(0.08), ...optics, dark: { ...DARK, tintColor: panel.color, tint: darkTint, ...line(0.79), ...optics?.dark } },
     }),
-    // (`moved` does the same for as long as the toaster lives.)
-    [tint, blur, side, gather, optics],
+    // (`moved` does the same for as long as the toaster lives; `line` reads only `optics`.)
+    [tint, blur, side, gather, optics, panel, darkTint],
   )
   // A press on the pile opens it: on a toast, not on one of its buttons, and not at the end of a swipe.
   const down = useRef({ x: 0, y: 0 })
@@ -371,6 +417,7 @@ export function GlassToaster({ children, gather = true, offset = 16, title, labe
     '--glass-toast-behind': open ? 'visible' : 'hidden',
     // The look before the glass draws reads these (FALLBACK).
     '--glass-toast-tint': `${Math.min(1, Math.max(0, tint)) * 100}%`,
+    '--glass-toast-dark': `color-mix(in srgb, ${panel.color} ${Math.min(1, Math.max(0, darkTint)) * 100}%, transparent)`,
     '--glass-toast-blur': `${Math.max(0, blur)}px`,
   }
   return (
@@ -633,7 +680,7 @@ export function GlassToast({ children, icon, className = '', ...rest }: GlassToa
       data-glass-host=""
       data-glass-toast=""
       data-arriving={arriving ? '' : undefined}
-      className={`group/toast ${side === 'top' ? FROM_TOP : FROM_BOTTOM} ${PLACE} ${MOTION} ${corners} ${FALLBACK} text-sm outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${className}`}
+      className={`group/toast ${side === 'top' ? FROM_TOP : FROM_BOTTOM} ${PLACE} ${MOTION} ${corners} ${FALLBACK} text-sm outline-none select-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${className}`}
       {...rest}
     >
       {/* The glass layer must be the host's first child. */}
@@ -703,7 +750,7 @@ function ToastCorner() {
   return (
     <ToastClose
       aria-label="Close"
-      className="absolute -top-1.5 -left-1.5 z-[1] grid size-5.5 cursor-pointer place-items-center rounded-full bg-white text-neutral-600 opacity-0 shadow-[0_0_0_0.5px_rgb(0_0_0/0.12),0_2px_6px_rgb(0_0_0/0.12)] outline-none transition-[opacity,scale] duration-150 group-hover/toast:opacity-100 group-focus-visible/toast:opacity-100 group-has-[:focus-visible]/toast:opacity-100 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] active:scale-[0.92] motion-reduce:active:scale-100 group-[:not([data-front])]/toast:[visibility:var(--glass-toast-behind)] group-data-[ending-style]/toast:invisible! group-data-[glass-tone=dark]/toast:bg-neutral-800 group-data-[glass-tone=dark]/toast:text-neutral-300 group-data-[glass-tone=dark]/toast:shadow-[0_0_0_0.5px_rgb(255_255_255/0.2),0_2px_6px_rgb(0_0_0/0.3)] group-data-[glass-tone=dark]/toast:hover:text-white [@media(hover:none)]:opacity-100"
+      className="absolute -top-1.5 -left-1.5 z-[1] grid size-5.5 cursor-pointer place-items-center rounded-full bg-white text-neutral-600 opacity-0 shadow-[0_0_0_0.5px_rgb(0_0_0/0.12),0_2px_6px_rgb(0_0_0/0.12)] outline-none transition-[opacity,scale] duration-150 group-hover/toast:opacity-100 group-focus-visible/toast:opacity-100 group-has-[:focus-visible]/toast:opacity-100 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] active:scale-[0.92] motion-reduce:active:scale-100 group-[:not([data-front])]/toast:[visibility:var(--glass-toast-behind)] group-data-[ending-style]/toast:invisible! group-data-[glass-tone=dark]/toast:bg-neutral-800 group-data-[glass-tone=dark]/toast:text-neutral-300 group-data-[glass-tone=dark]/toast:shadow-[0_0_0_0.5px_rgb(255_255_255/0.2),0_2px_6px_rgb(0_0_0/0.3)] group-data-[glass-tone=dark]/toast:hover:text-white [@media(hover:none)]:opacity-100"
     >
       <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.75} strokeLinecap="round" className="pointer-events-none size-2.5">
         <path d="M6 6l12 12M18 6L6 18" />

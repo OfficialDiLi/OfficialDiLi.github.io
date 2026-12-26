@@ -1,20 +1,21 @@
 // glass-sweep — a page turns behind a wave of colour.
 //
 // For the one moment a page is asked for something and becomes another (a slide that opens the
-// next step, a button that signs in): the page leans in towards where the wave will come from
-// while the work runs and is struck further in when it is done, a wave of colour crosses the
-// screen, bending and blurring the page as it passes, and the new page is there behind it. It is
-// a moment, not a habit: one place in an app, not every link.
+// next step, a button that signs in): when the work is done a wave of colour gathers where it
+// will leave from, drawing the page a little towards it, and crosses the screen, bending and
+// blurring the page as it passes, and the new page is there behind it. It is a moment, not a
+// habit: one place in an app, not every link.
 //
-// Two things cross the screen, by `SWEEP.look`. `wave` (the default) is Jakub Antalik's Distortion
-// Waves, written up above `waveOf` below. `band` is what came first and is described from here
-// on: glimm's band. The lean and the blow before either are the same, and so are `from`, `colors`
-// and everything a caller passes. Where there is no WebGL2 the band plays in the wave's place.
+// What crosses the screen is Jakub Antalik's Distortion Waves, written up above `waveOf` below,
+// and its way in is his too (see AT_ONCE). Where there is no WebGL2 a band plays in its place:
+// glimm's band, which came first and is described from here on, with a way in of its own: the
+// page leans in while the work runs and is struck further in when it is done. The wave keeps
+// that lean and that blow only for a page a slide has already pulled in (`pullPage`). Neither is
+// a choice a caller makes; `from`, `colors` and everything a caller passes are the same.
 //
 //   sweepPage({ ...sweepFrom(button), work, change })   // false: nothing plays, turn the page yourself
 //   sweepPage({ ...sweepFrom(button), work, change, from: 'left', colors: ['#18c8ff', '#2f6bff', '#5b3dff', '#19e0c4'] })
 //   const stop = pullPage(slider)                       // a slide: the page leans in as it is pulled
-//   sweepPage({ ...sweepFrom(button), work, change, look: 'band' })                   // the band, in place of the wave
 //   sweepPage({ ...sweepFrom(button), work, change, tune: { gather: 620, soft: 1.2 } })   // a turn with numbers of its own
 //
 // `work` is what the page waits on (a route that loads, a request) and `change` what turns it (a
@@ -87,7 +88,7 @@
 //     its page leans in only once it has been pressed. Here the page is drawn in as the thumb is
 //     pulled, `SWEEP.drag` of the way by the end of the track, and goes back with the thumb when
 //     it is let go early; the sweep takes the lean from where the slide left it. The slide is
-//     read from outside, by its `aria-valuenow`: the kit is not touched.
+//     read from outside, by its `data-glass-value`.
 // It runs on the engine's frame, and brings its own CSS (the view transition's pictures are
 // placed by hand; see SWEEP_CSS). Nothing plays under reduced motion, without WebGL, or in a
 // browser without view transitions: the caller turns the page as it did before.
@@ -95,8 +96,8 @@
 
 import { drawDom } from './dom-snapshot'
 import { clamp, getGlassEngine, surfaceColorOf } from './engine'
-import { GATHER, leanPage, warmLean, type PageLean } from './glass-gather'
-import { COVER_ZONE, defaultStyle, duration, makeParticles, newFront, particleAt, rimLumps, waveFront, type Palette, type Rect, type RGB, type WaveStyle, type WaveType } from './glass-wave-model'
+import { GATHER, REST, holdLean, leanCompiled, leanPage, primeLean, warmLean, whileIdle, type PageLean } from './glass-gather'
+import { COVER_ZONE, defaultStyle, duration, lightStyle, makeParticles, newFront, particleAt, rimLumps, waveFront, type Palette, type Rect, type RGB, type WaveStyle, type WaveType } from './glass-wave-model'
 import { WaveRenderer, type DotBuffer } from './glass-wave-renderer'
 
 /**
@@ -140,14 +141,16 @@ import { WaveRenderer, type DotBuffer } from './glass-wave-renderer'
  * (1: with it, higher: late, lower: early) and `dragHaze` how soft the ring around the point is
  * by then (0 to 1). `warm` is how long after `pullPage` is called what the lean and the sweep make
  * the first time is made ahead (ms; 0: as they are first needed, in the middle of the first pull).
- * `look` is what crosses the screen once the page has been struck: `wave`, or `band`, which all of
- * the numbers above about a band belong to. `wave` is the wave's own numbers, over the defaults of
+ * `look` is what crosses the screen once the page has been struck: `wave`. (`band` is the band
+ * that plays where there is no WebGL2, which all of the numbers above about a band belong to; it
+ * is not offered as a look, and is kept only for a turn that is drawn as glimm's own, such as a
+ * theme switch.) `wave` is the wave's own numbers, over the defaults of
  * its type (a ring for `center`, a front for a side; see glass-wave-model.ts), and `letGo` how long
  * the page takes to let go of its lean as the wave leaves (ms).
  */
 export type SweepFrom = 'top' | 'bottom' | 'left' | 'right' | 'center'
 const FROM: SweepFrom[] = ['top', 'bottom', 'left', 'right', 'center']
-/** What crosses the screen once the page has been struck: the wave, or the band of glimm's that came before it. */
+/** What crosses the screen once the page has been struck: the wave. `band` is the band that plays where there is no WebGL2, not a look to choose. */
 export type SweepLook = 'wave' | 'band'
 /** Any of the wave's own numbers (`glass-wave-model.ts`), over the defaults of its type. Lengths are in points: they grow with the screen. */
 export type SweepWave = Partial<Omit<WaveStyle, 'type' | 'palette' | 'cornerRadius'>>
@@ -429,7 +432,7 @@ function bandOf(): Band | null {
   if (band !== undefined) return band
   band = null
   const canvas = document.createElement('canvas')
-  const gl = canvas.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: true })
+  const gl = canvas.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: true, depth: false, stencil: false })
   if (!gl) return null
   const compile = (type: number, source: string) => {
     const shader = gl.createShader(type)
@@ -522,8 +525,7 @@ function rename(marked: Set<Element>) {
 
 // ── The wave ─────────────────────────────────────────────────────────────────
 //
-// What crosses the screen once the page has been struck (`SWEEP.look`, `wave` unless a caller
-// asks for the band): Jakub Antalik's Distortion Waves (libraries.dev/waves, MIT). Its timeline
+// What crosses the screen once the page has been struck (`SWEEP.look`, `wave`): Jakub Antalik's Distortion Waves (libraries.dev/waves, MIT). Its timeline
 // and its shader are his files, taken whole (glass-wave-model.ts, glass-wave-renderer.ts): a front
 // that bends and blurs the page as it passes, colour on the front and left on the edges of the
 // screen, and particles thrown out ahead. What is written here is what a whole page needs that a
@@ -543,21 +545,28 @@ function rename(marked: Set<Element>) {
 //     or the right it is the same wave in a mirror: the pictures are taken mirrored and the canvas
 //     is turned over.
 
-type Wave = { canvas: HTMLCanvasElement; renderer: WaveRenderer; pictures: [HTMLCanvasElement, HTMLCanvasElement]; cut: [CSSStyleRule, CSSStyleRule] | null }
+type Wave = { canvas: HTMLCanvasElement; renderer: WaveRenderer; pictures: [HTMLCanvasElement, HTMLCanvasElement]; cut: [CSSStyleRule, CSSStyleRule] | null; sure?: boolean; primed?: boolean }
 let wave: Wave | null | undefined
 
 /** The screen the wave was tuned on: a point is as many CSS px as this screen is larger. */
 const PHONE = 393 * 852
 /** The most pixels a picture of the page is taken at. */
 const MOST = 9_000_000
-/** The wave leaves at once: the page has leaned in and been struck already. */
+/**
+ * The wave gathers first, as his does (`anticipation`): the page is drawn towards where it will
+ * leave from (what was pressed, for a ring; an edge of the screen, where light gathers and
+ * particles run in), and then it leaves. Only a ring that a slide has pulled the page in for
+ * (`pullPage`) leaves at once: that page has leaned in and been struck already.
+ */
 const AT_ONCE: SweepWave = { anticipation: 0, pull: 0, inhale: 0, gatherGlow: 0, gatherDots: 0 }
 
-/** The wave's canvas, its renderer and its two pictures of the page, made on the first sweep. `null`: no WebGL2. */
+/** The wave's canvas, its renderer and its two pictures of the page, made on the first sweep. `null`: no WebGL2. Its programs are only started here, and compile beside the page (`drawable`). */
 function waveOf(): Wave | null {
   if (wave !== undefined) return wave
   wave = null
   const canvas = document.createElement('canvas')
+  // (As small as it can be until a wave gives it the screen's size.)
+  canvas.width = canvas.height = 1
   const renderer = new WaveRenderer(canvas, { alpha: true })
   if (!renderer.ok) return null
   canvas.setAttribute('aria-hidden', 'true')
@@ -597,6 +606,55 @@ function waveOf(): Wave | null {
   return made
 }
 
+/** Whether the wave can be drawn. It waits for what is left of its programs' compiling, so it is asked once they are needed. On a GPU that will not have them the band plays from the next turn on. */
+function drawable(w: Wave): boolean {
+  if (w.sure) return true
+  try {
+    w.renderer.check()
+    return (w.sure = true)
+  } catch (error) {
+    if (w.renderer.lost) return false
+    console.warn('[sweep] the wave could not be made', error)
+    wave = null
+    return false
+  }
+}
+
+/**
+ * The wave's programs draw for the first time, ahead of the wave, in a canvas that is not on the
+ * page: the two that blur a screen with a screen of one pixel (`primeScreen`), then the wave's own
+ * and its dots' (the renderer's `prime`).
+ */
+const primeScreen = (w: Wave) => w.renderer.setScreen(new ImageData(1, 1), 1, 1, 1)
+function primeWave(w: Wave) {
+  const style = defaultStyle('center')
+  w.renderer.prime(newFront(), style, rimLumps(0, 1, 1, 0, style.rimPulse), { data: new Float32Array(3), count: 1 })
+  w.renderer.clearScreen('content')
+  w.primed = true
+}
+
+let resting = () => {}
+/**
+ * What a turn is drawn with is as large as the screen, several times over: each page's texture with
+ * every mip level and its blurred copies, and the canvas of the wave or the band. Nobody sees it
+ * once the page has turned, so it is let go of when no other turn has come for a while, in a calm
+ * moment. The contexts and the programs stay, and the next turn makes the rest anew, as the first did.
+ */
+function letGo() {
+  resting()
+  resting = whileIdle((calm) => {
+    if (playing) return false
+    if (!calm || pulled) return true
+    if (wave) {
+      wave.renderer.clearScreen('content')
+      wave.renderer.clearScreen('revealed')
+      wave.canvas.height = 1
+    }
+    if (band) band.canvas.height = 1
+    return false
+  }, REST)
+}
+
 const rgb255 = (hex: string): RGB => {
   const [r, g, b] = rgb(hex)
   return [r * 255, g * 255, b * 255]
@@ -615,6 +673,27 @@ function paletteOf(colors: readonly string[] | null, pal: (typeof SWEEP)['palett
   }
   const at = (t: number): RGB => [0, 1, 2].map((i) => clamp(pal.a[i] + pal.b[i] * Math.cos(2 * Math.PI * (pal.c[i] * t + pal.d[i]))) * 255) as RGB
   return { colors: [0, 1, 2, 3, 4, 5, 6].map((i) => at(i / 7)), ahead: blend(at(0.2), [255, 255, 255], 0.45), behind: blend(at(0.7), [0, 0, 0], 0.3) }
+}
+
+let swatch: CanvasRenderingContext2D | null = null
+/**
+ * Whether a colour is a light surface: Distortion Waves' own rule (onLightSurface in its
+ * capture.ts). The colour is read off a canvas of one pixel that is never in the page: nothing
+ * in the DOM is touched as a turn begins.
+ */
+function onLight(css: string): boolean {
+  if (!swatch) {
+    const made = document.createElement('canvas')
+    made.width = made.height = 1
+    swatch = made.getContext('2d', { willReadFrequently: true })
+  }
+  if (!swatch) return false
+  swatch.clearRect(0, 0, 1, 1)
+  swatch.fillStyle = css
+  swatch.fillRect(0, 0, 1, 1)
+  const [r, g, b] = swatch.getImageData(0, 0, 1, 1).data
+  const lin = (x: number) => ((x /= 255) <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) > 0.3
 }
 
 type WaveTurn = Pick<SweepOptions, 'keep' | 'under' | 'span' | 'above' | 'work' | 'change'> & {
@@ -646,7 +725,11 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
 
   // (A lean that a scroll ended on the way has left the page: the sweep starts one of its own, flat.)
   const held = taken?.lean.canvas.isConnected ? taken : null
-  let lean: PageLean | null = held ? held.lean : leanAround(point, span, keep, above)
+  // The wave brings its own way in (it gathers: see AT_ONCE), a ring as a front from an edge: the
+  // page is not leaned in or struck first, in a picture of its own, and nothing waits for a lean.
+  // Only a page a slide has already pulled in keeps its lean, and is struck from there.
+  const plain = !held
+  let lean: PageLean | null = held ? held.lean : plain ? null : leanAround(point, span, keep, above)
   const leanFrom = held?.gather ?? 0
   const hazeFrom = held?.haze ?? 0
   const sunk = sinking(keep, point, S.sink, leanFrom)
@@ -662,14 +745,18 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
   const k = clamp(Math.sqrt((W * H) / PHONE), 0.6, 2.2)
   const vw = W / k
   const vh = H / k
-  const style = defaultStyle(type)
-  const into = style as unknown as Record<string, number>
-  for (const [key, v] of Object.entries({ ...AT_ONCE, ...S.wave })) if (typeof v === 'number' && Number.isFinite(v)) into[key] = v
-  style.palette = paletteOf(colors, S.palette)
-  style.cornerRadius = 0
+  const base = defaultStyle(type)
+  const into = base as unknown as Record<string, number>
+  for (const [key, v] of Object.entries({ ...(ring && !plain ? AT_ONCE : null), ...S.wave })) if (typeof v === 'number' && Number.isFinite(v)) into[key] = v
+  base.palette = paletteOf(colors, S.palette)
+  base.cornerRadius = 0
   // The hairline and the particles grow with the square root of the scale: a screen twice the size wants a firmer line, not one twice as thick.
-  style.hairlineWidth /= Math.sqrt(k)
-  style.particleSize /= Math.sqrt(k)
+  base.hairlineWidth /= Math.sqrt(k)
+  base.particleSize /= Math.sqrt(k)
+  // On a light page the wave takes his look for a light surface (lightStyle, and uLight in the
+  // shader), by his rule: the luminance of the page's own colour, read as the wave leaves.
+  const light = onLight(surfaceColorOf(document.body))
+  const style = light ? lightStyle(base) : base
   const total = duration(style)
   const particles = makeParticles(style)
   const dots: DotBuffer = { data: new Float32Array(particles.length * 3), count: 0 }
@@ -684,11 +771,13 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
   let css: Rect
   if (ring) css = over && over.width > 0 ? { x: over.left, y: over.top, w: over.width, h: over.height } : { x: px - 29 * k, y: py - 29 * k, w: 58 * k, h: 58 * k }
   else if (type === 'horizontal') {
-    const long = Math.min(H * 0.5, 240 * k)
-    css = { x: -20 * k, y: py - long / 2, w: 40 * k, h: long }
+    // From a side it leaves along the whole of that edge, top to bottom.
+    const long = H - 48 * k
+    css = { x: -20 * k, y: (H - long) / 2, w: 40 * k, h: long }
   } else {
-    const long = Math.min(W - 48 * k, 345 * k)
-    css = { x: px - long / 2, y: H - 20 * k, w: long, h: 40 * k }
+    // From the top or the bottom too: the whole of that edge, side to side.
+    const long = W - 48 * k
+    css = { x: (W - long) / 2, y: H - 20 * k, w: long, h: 40 * k }
   }
   const src: Rect = { x: css.x / k, y: css.y / k, w: css.w / k, h: css.h / k }
 
@@ -714,13 +803,6 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     renderer.setScreen(picture, vw, vh, style.blur, slot)
     return true
   }
-  canvas.width = PW
-  canvas.height = PH
-  // As large as the window, scrollbars included (see the band).
-  canvas.style.width = `${W}px`
-  canvas.style.height = `${H}px`
-  canvas.style.transform = flipX || flipY ? `scale(${flipX ? -1 : 1}, ${flipY ? -1 : 1})` : ''
-  renderer.clear()
 
   /** What is still ahead of the wave, as a polygon of the screen (moved by dx, dy for a layer that is not at its corner): the screen, with a hole a little behind the front. */
   const ahead = (dx = 0, dy = 0) => {
@@ -806,9 +888,24 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     })
   const turn = () => {
     phase = 'turn'
+    // (No wave after all: the page turns without it.)
+    if (!drawable(w)) {
+      finish()
+      void Promise.resolve().then(change).catch(() => {})
+      return
+    }
     // The page under the lean is about to be another page: its picture stays as it is.
     lean?.still()
     take(0, 'content')
+    // The canvas gets its size here, where it is first needed, and not in the press that turns the page.
+    // (A size written again, even the same one, throws the canvas's memory away and makes it anew.)
+    if (canvas.width !== PW) canvas.width = PW
+    if (canvas.height !== PH) canvas.height = PH
+    // As large as the window, scrollbars included (see the band).
+    canvas.style.width = `${W}px`
+    canvas.style.height = `${H}px`
+    canvas.style.transform = flipX || flipY ? `scale(${flipX ? -1 : 1}, ${flipY ? -1 : 1})` : ''
+    renderer.clear()
     document.body.appendChild(canvas)
     unname(unnamed)
     root.setAttribute('data-sweep', '')
@@ -817,6 +914,10 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     let changed: Promise<unknown> = Promise.resolve()
     let late = false
     const vt = document.startViewTransition(async () => {
+      // A wave nobody made ready draws for the first time here, where the GPU has the time it takes
+      // over that: the screen stands still for the new page.
+      if (!w.primed) renderer.prime(front, style, rimLumps(0, vw, vh, 0, style.rimPulse), { data: new Float32Array(3), count: 1 })
+      w.primed = true
       changed = Promise.resolve().then(change)
       late = !(await Promise.race([changed.then(() => true, () => true), wait(FREEZE).then(() => false)]))
       // The new page is there, under the browser's picture of the old one: its own picture is taken now.
@@ -858,10 +959,11 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     if (!renderer.lost) renderer.clear()
     canvas.remove()
     playing = false
+    letGo()
     giveBack()
   }
   // (The page is given the time it takes to lean in, however soon the work is done.)
-  Promise.all([work, wait(S.gather)]).then(after).then(
+  Promise.all([work, wait(plain ? 0 : S.gather)]).then(after).then(
     () => {
       readyAt = performance.now()
       snapFrom = now.gather
@@ -878,6 +980,11 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     if (!playing) return false
     const time = performance.now()
     let { gather, haze } = now
+    if (plain && phase === 'snap') {
+      turn()
+      return true
+    }
+    if (plain && phase === 'waiting') return true
     if (phase === 'waiting' || phase === 'snap') {
       // (Over the beat as well: the page must not stand still while the blow waits.)
       const pull = clamp((time - began) / (S.gather + S.beat))
@@ -908,7 +1015,8 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
       const since = time - runAt
       const p = clamp(since / (total * 1000))
       // The wave leaves and the page is let go: what the blow drew in springs back as the front opens.
-      const go = Math.max(0, 1 - since / Math.max(1, S.letGo)) ** 2
+      // (A ring out of a slide leaves at once: its `anticipation` is 0. A wave that gathers first has no lean to let go.)
+      const go = Math.max(0, 1 - Math.max(0, since - style.anticipation * 1000) / Math.max(1, S.letGo)) ** 2
       gather = breakFrom * go
       haze = Math.min(1, breakFrom) * go
       if (p >= 1) {
@@ -938,7 +1046,7 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
       dots.count = count
       renderer.setSize(vw, vh)
       renderer.setBlur(style.blur)
-      renderer.render(front, style, rimLumps(p * total, vw, vh, 0, style.rimPulse), dots, { floor: 0, gain: 1, round: true, same: !two, release: two ? release : 0 })
+      renderer.render(front, style, rimLumps(p * total, vw, vh, 0, style.rimPulse), dots, { floor: 0, gain: 1, round: true, same: !two, light, release: two ? release : 0 })
     }
     now = { gather, haze }
     lean?.lean(gather, haze)
@@ -1031,7 +1139,21 @@ const canSweep = () => typeof document !== 'undefined' && !document.hidden && ty
  * unseen) would have the picture taken again every 120 ms.
  */
 const leanAround = (at: { x: number; y: number }, span: number | undefined, keep: Element | undefined, above?: number) =>
-  leanPage(at, { span: span ?? Math.min(innerWidth, innerHeight), keep, above, skip: keep && ((element) => element === keep) })
+  leanPage(at, { span: span ?? Math.min(innerWidth, innerHeight), keep, soft: roomOf(keep), above, skip: keep && ((element) => element === keep) })
+
+/**
+ * The room a box marked `data-sweep-keep` leaves around its control: its narrowest padding, in
+ * CSS px. The picture of the leaning page fades out over it, from the box's edge inwards, so the
+ * light a thumb that ended in success casts past its edge (its halo reaches some 70 px) fades
+ * with it: a box cannot always be that roomy (a line of text stands right above the slide), and
+ * the picture's edge would cut the light off on a line, plain on a dark page. The control itself
+ * (no box) has no room, and its picture ends at its edge as before.
+ */
+const roomOf = (keep: Element | undefined) => {
+  if (!keep?.hasAttribute('data-sweep-keep')) return 0
+  const style = getComputedStyle(keep)
+  return Math.max(0, Math.min(parseFloat(style.paddingTop), parseFloat(style.paddingRight), parseFloat(style.paddingBottom), parseFloat(style.paddingLeft)) || 0)
+}
 
 /**
  * What was pressed goes in with the page (`SWEEP.sink`): it is left out of the page's picture, so
@@ -1081,20 +1203,15 @@ export type SweepOptions = {
    * light, pale); `null` is the kit's palette. Default: `SWEEP.colors`.
    */
   colors?: readonly string[] | null
-  /**
-   * What crosses the screen: `wave`, which bends and blurs the page as it passes, or `band`, the
-   * band of colour that came before it (a crest in the kit's palette, a front with a wake in your
-   * colours). Default: `SWEEP.look`.
-   */
-  look?: SweepLook
-  /**
+    /**
    * Numbers of `SWEEP` for this turn alone: a turn that is not the app's usual one (a quick one,
    * a palette of its own) without touching `SWEEP`. `from` and `colors` above win over it.
    */
   tune?: Partial<typeof SWEEP>
   /**
-   * What the page waits on. It leans in for as long as this takes (`SWEEP.gather` ms at the
-   * least, so that the lean is seen however soon the work is done), and the band leaves when it settles.
+   * What the page waits on, as it is: the wave gathers and leaves when it settles. (Where the
+   * page leans in first, after a slide's pull or under the band, it leans for as long as this
+   * takes, `SWEEP.gather` ms at the least, so that the lean is seen however soon the work is done.)
    */
   work: Promise<unknown>
   /** Turns the page. It runs inside the view transition, so what it returns is waited for (200 ms at most). */
@@ -1114,9 +1231,11 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   const taken = pulled
   pulled = null
   const engine = canSweep() && !playing ? getGlassEngine() : null
-  // The wave, where it can be drawn (WebGL2); the band where a caller asks for it, or where it cannot.
-  const w = engine && (own.look ?? S.look) === 'wave' ? waveOf() : null
+  // The wave, where it can be drawn (WebGL2); the band where it cannot.
+  const w = engine && S.look === 'wave' ? waveOf() : null
   if (engine && w) return turnBehindWave({ point, keep, under, span, above, work, change, S, from, colors: given?.length ? given : null, taken, engine, w })
+  // (The lean's program is started before the band's is waited for: the browser compiles the two side by side.)
+  if (engine && !taken) leanCompiled()
   const b = engine && bandOf()
   if (!engine || !b) {
     taken?.lean.end()
@@ -1199,8 +1318,10 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   /** The band's front has left the screen from here on: nothing of the old page is left. */
   const gone = ((ring ? reach : 1 + S.curve + zone / along) - travel.start) / (travel.end - travel.start)
 
-  canvas.width = Math.round(W * dpr)
-  canvas.height = Math.round(H * dpr)
+  const pw = Math.round(W * dpr)
+  const ph = Math.round(H * dpr)
+  if (canvas.width !== pw) canvas.width = pw
+  if (canvas.height !== ph) canvas.height = ph
   // As large as the window, scrollbars included (`100%` of a fixed box leaves a classic scrollbar
   // out): a band squeezed into less would stand a few pixels off everything measured on the page.
   canvas.style.width = `${W}px`
@@ -1395,6 +1516,7 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
     transition?.skipTransition()
     canvas.remove()
     playing = false
+    letGo()
     if (pressed) {
       pressed.inert = false
       if (focused?.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true })
@@ -1476,6 +1598,9 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   return true
 }
 
+/** The slide an element is in (its range input has `role="slider"`, the slide around it `data-glass-value`), or the element itself. */
+const slideOf = (el: Element) => el.closest('[data-glass-value]') ?? el
+
 /**
  * What a sweep from a control is given: the point the page leans in towards, what is left as it
  * is, and how far the lean reaches. The page leans in towards where the band comes from, so that
@@ -1492,9 +1617,10 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
  * itself up there (a marquee) would stand still in a picture, and have it taken again and again.
  * `from` is where the band will come from, when it is not `SWEEP.from`.
  */
-export function sweepFrom(control: Element, from: SweepFrom = SWEEP.from): Pick<SweepOptions, 'at' | 'keep' | 'under' | 'span' | 'above' | 'from'> {
+export function sweepFrom(pressed: Element, from: SweepFrom = SWEEP.from): Pick<SweepOptions, 'at' | 'keep' | 'under' | 'span' | 'above' | 'from'> {
+  const control = slideOf(pressed)
   const box = control.getBoundingClientRect()
-  const ended = from === 'center' && control.matches('[role="slider"]')
+  const ended = from === 'center' && control.matches('[data-glass-value], [role="slider"]')
   const middle = { x: ended ? box.right - box.height / 2 : box.left + box.width / 2, y: box.top + box.height / 2 }
   let above = 0
   for (const marked of document.querySelectorAll('[data-sweep-above]')) above = Math.max(above, marked.getBoundingClientRect().bottom)
@@ -1519,55 +1645,76 @@ export function sweepFrom(control: Element, from: SweepFrom = SWEEP.from): Pick<
  */
 export function warmSweep(control?: Element, from: SweepFrom = SWEEP.from): () => void {
   if (typeof window === 'undefined') return () => {}
-  let timer = 0
-  let idle = 0
+  let stop = () => {}
   let stopped = false
-  const steps: (() => void)[] = [
+  /** The first picture may lack the page's icons, which it is the first to ask for: it is made once more when they are there. */
+  let again = true
+  const lean = () => {
+    if (!control?.isConnected) return true
+    if (!leanCompiled()) return false
+    const { at, keep, span, above } = sweepFrom(control, from)
+    warmLean(at, { span: span ?? Math.min(innerWidth, innerHeight), keep, soft: roomOf(keep), above, skip: keep && ((element) => element === keep) }, () => {
+      if (!again || stopped) return
+      again = false
+      steps.unshift(lean)
+      go()
+    })
+    return true
+  }
+  /** Each says whether it is done: a program that is still compiling is asked for again later. */
+  const steps: ((calm: boolean) => boolean)[] = [
+    // Every program is started before any is asked for: the browser compiles them side by side.
     () => {
-      if (!control?.isConnected) return
-      const { at, keep, span, above } = sweepFrom(control, from)
-      warmLean(at, { span: span ?? Math.min(innerWidth, innerHeight), keep, above, skip: keep && ((element) => element === keep) })
+      if (control) leanCompiled()
+      if (SWEEP.look !== 'wave' || !waveOf()) bandOf()
+      return true
     },
-    () => void (SWEEP.look === 'wave' && waveOf() ? null : bandOf()),
+    lean,
+    () => !wave || (wave.renderer.compiled && (drawable(wave), true)),
+    // The first draws come last, a few programs at a time (see `whileIdle`).
+    (calm) => calm && (primeLean(), true),
+    (calm) => calm && (wave?.sure && primeScreen(wave), true),
+    (calm) => calm && (wave?.sure && primeWave(wave), true),
   ]
-  const next = () => {
-    if (stopped) return
-    // (Not under a sweep, a lean or a hidden page: those have, or need, what this would make.)
-    const step = !playing && !pulled && canSweep() && getGlassEngine() ? steps.shift() : undefined
-    if (!step) return
-    try {
-      step()
-    } catch {}
-    if (steps.length) later()
+  const go = () => {
+    stop()
+    stop = whileIdle((calm) => {
+      // (Not under a sweep, a lean or a hidden page: those have, or need, what this would make.)
+      if (playing || pulled || !canSweep() || !getGlassEngine()) return false
+      try {
+        if (steps[0](calm)) steps.shift()
+      } catch {
+        steps.shift()
+      }
+      return steps.length > 0
+    })
   }
-  const later = () => {
-    if (typeof requestIdleCallback === 'function') idle = requestIdleCallback(next, { timeout: 2000 })
-    else timer = window.setTimeout(next, 120)
-  }
-  later()
+  go()
   return () => {
     stopped = true
-    window.clearTimeout(timer)
-    if (idle && typeof cancelIdleCallback === 'function') cancelIdleCallback(idle)
+    stop()
   }
 }
 
 /**
  * The page leans in as a slide is pulled, before its sweep: `SWEEP.drag` of the way by the end of
  * the track, back with the thumb when it is let go early. The `sweepPage` that the slide's
- * `onConfirm` calls takes the lean from where the slide left it. `slider` is the slide itself
- * (`role="slider"`): how far along it is, is read from its `aria-valuenow`. `from` is where the
+ * `onConfirm` calls takes the lean from where the slide left it. `slide` is the slide itself, or its input
+ * (`[data-glass-value]`): how far along it is, is read from that attribute, in per cent (from the
+ * `aria-valuenow` of a slide of your own with `role="slider"`). `from` is where the
  * band will come from, when it is not `SWEEP.from`. Returns what stops it. Nothing leans where no
  * sweep would play. What the lean and the sweep make the first time is made ahead, once the page
  * has been there for `SWEEP.warm` ms (see `warmSweep`): a press before that makes it as it goes.
  */
-export function pullPage(slider: Element, from: SweepFrom = SWEEP.from): () => void {
+export function pullPage(slide: Element, from: SweepFrom = SWEEP.from): () => void {
+  const slider = slideOf(slide)
   /** A finger or a key is down on the slide. */
   let down = false
   let watching = false
   let mine: Pulled | null = null
   let rest = () => {}
   let unwarm = () => {}
+  const free = holdLean()
   const warming = typeof window !== 'undefined' && SWEEP.warm > 0 ? window.setTimeout(() => void (unwarm = warmSweep(slider, from)), SWEEP.warm) : 0
   const cool = () => {
     window.clearTimeout(warming)
@@ -1584,7 +1731,7 @@ export function pullPage(slider: Element, from: SweepFrom = SWEEP.from): () => v
     // The sweep has taken the lean: it is no longer this one's to move.
     if (mine && pulled !== mine) mine = null
     else {
-      const along = clamp(Number(slider.getAttribute('aria-valuenow')) / 100 || 0)
+      const along = clamp(Number(slider.getAttribute('data-glass-value') ?? slider.getAttribute('aria-valuenow')) / 100 || 0)
       // The picture of the page is taken as the thumb first moves, not on the press.
       if (!mine && along > 0 && SWEEP.drag > 0) {
         const { at, keep, span, above } = sweepFrom(slider, from)
@@ -1619,7 +1766,7 @@ export function pullPage(slider: Element, from: SweepFrom = SWEEP.from): () => v
   }
   const lift = () => void (down = false)
   const on = ['pointerdown', 'keydown'] as const
-  const off = ['pointerup', 'pointercancel', 'keyup', 'blur'] as const
+  const off = ['pointerup', 'pointercancel', 'keyup', 'focusout'] as const
   for (const type of on) slider.addEventListener(type, press)
   for (const type of off) slider.addEventListener(type, lift)
   return () => {
@@ -1628,5 +1775,6 @@ export function pullPage(slider: Element, from: SweepFrom = SWEEP.from): () => v
     cool()
     rest()
     drop()
+    free()
   }
 }

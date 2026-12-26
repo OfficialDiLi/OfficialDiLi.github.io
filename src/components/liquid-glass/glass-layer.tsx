@@ -23,7 +23,11 @@
 // engine.ts). Each of those elements then carries `--glass-drop-x` (how far its droplet is from
 // that place, px), `--glass-drop-size` (the droplet's size, × its own) and `--glass-drop-out`
 // (how far out it is, 0–1): put them on its `translate`, `scale` and what fades in, and its
-// content rides with the glass.
+// content rides with the glass. One such child that stands outside the host and says where
+// (`data-glass-drop="beside"`, at either side of it, or `"above"`: the play button beside the
+// dots of a GlassCarousel, over them in a vertical one) buds off the body's end by the same law:
+// merged, the body reaches out over the droplet's place; apart, its end goes back to the host's
+// own and leaves the droplet there.
 // Resize the host yourself, frame by frame (a spring on its height), and dispatch a
 // `glass-measure` event on it each time: the glass measures again on its very next frame
 // instead of waiting to be told the size changed.
@@ -40,7 +44,7 @@
 
 import { isValidElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 
-import { drawAround, drawDom } from './dom-snapshot'
+import { drawAround, drawDom, isSame, noting, type Seen } from './dom-snapshot'
 import {
   BUD,
   DESIGN_HEIGHT,
@@ -58,11 +62,15 @@ import {
   surfaceColorOf,
   onGlassTempo,
   tempoOf,
+  type GlassPart,
   type GlassTempo,
   type GlassView,
   type Rgb,
   type Spring,
 } from './engine'
+
+import { createAdapting, readLevels } from './glass-adapt'
+import { FROSTED, faceOf, frameOf, labelsOn, useGlassSurface, type GlassLook, type GlassSurface } from './glass-surface'
 
 export type GlassMaterial = 'clear' | 'tinted'
 export type GlassDroplet = 'none' | 'apart' | 'merged'
@@ -115,6 +123,8 @@ export type GlassOptics = {
   magnify?: number
   /** With `bendMode: 'bezel'`: how many times larger the glass shows what is behind it, about its centre (default 1). */
   zoom?: number
+  /** The frame of a frosted Card on this glass: the light on its rim, the dark line outside it, and corners that ease into the edges (default false). */
+  frame?: boolean
   /** With `bendMode: 'bezel'`: the light on the rim, 0–1 (default 0): a white line 1.2px wide, lit from the upper left and, as its echo, the lower right. */
   rimShine?: number
   /** Light on the glass, all of it (default 1). */
@@ -131,6 +141,8 @@ export type GlassOptics = {
   caustic?: number
   /** Clear glass: × what the rim mirrors of the page around it, where a colourful neighbour lights the rim that faces it (default 1, 0 = nothing). Tinted glass mirrors nothing. */
   mirror?: number
+  /** `false`: a press lights nothing in this glass, where another glass over it takes that light (GlassTabBar's lens). Default true. */
+  pointerLight?: boolean
   /** The rim light leans towards the cursor (default true). */
   cursorLight?: boolean
   /** The drop shadow: × its strength, softness and offset (each default 1). */
@@ -144,6 +156,14 @@ export type GlassOptics = {
 }
 
 export type GlassLayerProps = {
+  /** Which glass (see glass-surface.tsx): `liquid`, `frosted`, `hybrid` or `clear`. Default: the nearest GlassSurfaceProvider's, else `liquid`. Only clear glass has a face of its own, and `tint`, `blur` and `optics` are then the face's own. */
+  surface?: GlassSurface | 'clear'
+  /** With the `frosted` and `clear` surfaces: how much of the material, its colour, and whether it answers what is behind it. */
+  look?: GlassLook
+  /** The surface it takes where the glass is dark, on `frosted` and `hybrid` (default: the same one). GlassCard's `hybrid` is its own `liquid` there. */
+  darkSurface?: GlassSurface
+  /** With the frosted surface: the glass stands off the page (a tab bar), and casts the deeper shadow. */
+  floating?: boolean
   /**
    * `clear`: transparent glass that bends the page behind it (default).
    * `tinted`: glass painted in the host's own CSS background colour, with light and shadow.
@@ -154,7 +174,7 @@ export type GlassLayerProps = {
    * while pressed) or `merged` (one body). Changing it animates the split or the merge. Default `none`.
    */
   droplet?: GlassDroplet
-  /** Clear glass: how much of the tint covers the backdrop (0 = invisible, 1 = solid). */
+  /** Clear glass: how much of the tint covers the backdrop (0 = invisible, 1 = solid; default 0.6). With neither this nor `blur`, glass over text covers as much as GlassCard does, so that its own label reads. */
   tint?: number
   /** Clear glass: frost the backdrop with a blur of this many px, like CSS `blur()` (default 0: sharp). */
   blur?: number
@@ -169,7 +189,7 @@ export type GlassLayerProps = {
    * moves. Default 0: a picture the size of the glass. Glass that only travels one way takes its
    * room that way alone (`{ y: 256 }`: up and down, as a stack of tiles does): the picture is that
    * much smaller. Glass that travels sideways but keeps its width (a toast under a swipe) says
-   * `fixedWidth`: its canvas then ends 8 px past the glass, with no columns to spare beside it.
+   * `fixedWidth`: its canvas then ends 8 px past the glass (14 with a `frame`), with no columns to spare beside it.
    */
   slack?: number | { x?: number; y?: number; fixedWidth?: boolean }
   /** Clear glass: CSS selector of elements left out of what it bends (glass that moves alongside it). */
@@ -180,6 +200,8 @@ export type GlassLayerProps = {
   disabled?: boolean
   /** Swell on hover and grow when pressed (default). `false` keeps the glass still under the pointer. */
   swell?: boolean
+  /** With `swell={false}`: a press lights the glass as it lights a button (the engine's GLOW), this much of it (0–1), though it holds still (GlassTabBar's bar). Default 0. */
+  flash?: number
   /**
    * Change it (a counter) and the glass answers once: it swells as if hovered and pressed for a
    * moment. Meanwhile the host has `--glass-bend`, for content that
@@ -220,6 +242,27 @@ const lightOf = new WeakMap<Element, () => void>()
  * surface the soft light of a choice (the engine's rule, above GLOW). Nothing where there is no glass.
  */
 export const lightGlass = (host: Element) => lightOf.get(host)?.()
+
+const stretchOf = new WeakMap<Element, (sx: number, sy: number, most: number) => void>()
+/**
+ * Tells the glass of `host` that its owner has stretched it (a CSS `scale` of `sx` by `sy`, as
+ * GlassTabBar's bar has under a pull), as the engine does for a button's pull: the glass undoes
+ * the stretch on its canvas and draws it itself, so its ends stay round and it bends what really
+ * lies behind it. `most`: the furthest it is ever stretched, as a share of its size; the canvas
+ * keeps that room for good, so call it once (`1, 1`) before the first stretch. Call it on the
+ * engine's frame (`engine.drive`), after writing the host's style.
+ */
+export const stretchGlass = (host: Element, sx: number, sy: number, most: number) => stretchOf.get(host)?.(sx, sy, most)
+
+/**
+ * Text behind clear glass gets in the way of the glass's own label: there it takes GlassCard's
+ * cover and frost, and `in` / `out` are how fast it does and lets go (per second). It lets go
+ * `after` ms without a line behind it: between two paragraphs that scroll by it stays covered.
+ */
+const OVER_TEXT = { tint: 0.85, blur: 3, in: 14, out: 7, after: 500 }
+
+/** Glass that answers its page (GlassLook.adaptive) reads it at most this often, in ms. */
+const READ_EVERY = 200
 
 /** A pulse: the glass swells as if hovered and pressed for this long (seconds, unless `pulseHold` says otherwise), then lets go. */
 const PULSE = 0.16
@@ -291,6 +334,8 @@ ${TEMPO_CSS}
 /* No grey flash on a tap: the glass answers the press itself. */
 [data-glass-host],[data-glass-anchor]{-webkit-tap-highlight-color:transparent}
 [data-glass-host][data-glass-ready]{background:transparent!important;border-color:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* Focus as an outline: the reset above clears box-shadow, focus rings included, and forced colors draws no shadows. Unlayered, so it beats a host's outline-none. */
+[data-glass-host]:focus-visible{outline:2px solid #3291FF;outline-offset:2px}
 @keyframes glass-marquee{to{transform:translateX(-50%)}}
 [data-glass-marquee]{animation:glass-marquee var(--glass-marquee-duration,5s) linear infinite}
 /* Swapped labels and icons rise from a soft blur; a check draws itself in. */
@@ -429,9 +474,10 @@ export function GlassReveal({ word, shown, keep = false, children }: { word: Rea
       <span className="inline-flex items-center">
         {children}
         {/* (Until the word is measured it is as wide as it is, or not there: right from the first paint.) */}
+        {/* (`interpolate-size: numeric-only`: once measured, the width goes from `auto` to a number. On a page that sets `interpolate-size: allow-keywords` that is a transition, from the whole word to none: a closed button opened and shut by itself as the page loaded.) */}
         <span
           aria-hidden={!shown}
-          className={`block overflow-hidden transition-[width,opacity] ${GLASS_REVEAL}`}
+          className={`block overflow-hidden [interpolate-size:numeric-only] transition-[width,opacity] ${GLASS_REVEAL}`}
           style={wide ? { width: `calc(${wide.word}px * ${open})`, opacity: open } : { maxWidth: `calc(999px * ${open})`, opacity: open }}
         >
           {/* (The space between the icon and the word is the word's own, so it opens with it: `--glass-gap`, else half an em.) */}
@@ -446,7 +492,7 @@ export function GlassReveal({ word, shown, keep = false, children }: { word: Rea
   const unseen = wide || shown ? '' : 'w-0'
   const fade = `col-start-1 row-start-1 transition-opacity ${GLASS_REVEAL}`
   return (
-    <span className={`relative grid items-center overflow-hidden transition-[width] ${GLASS_REVEAL}`} style={{ width: wide && (shown ? wide.word : wide.icon) }}>
+    <span className={`relative grid items-center overflow-hidden [interpolate-size:numeric-only] transition-[width] ${GLASS_REVEAL}`} style={{ width: wide && (shown ? wide.word : wide.icon) }}>
       <span aria-hidden={!shown} className={`block ${fade} ${unseen}`} style={{ opacity: shown ? 1 : 0 }}>
         <span ref={text} className="block w-max whitespace-nowrap">
           {word}
@@ -504,8 +550,8 @@ export function GlassStyles() {
 export function GlassLayer({
   material = 'clear',
   droplet = 'none',
-  tint = 0.6,
-  blur = 0,
+  tint: ownTint,
+  blur: ownBlur,
   backdrop,
   live = false,
   slack = 0,
@@ -513,12 +559,31 @@ export function GlassLayer({
   trigger,
   disabled = false,
   swell = true,
+  flash = 0,
   pulse,
   pulseHold,
   pull = true,
   restHeight,
   optics,
+  surface: ownSurface,
+  darkSurface,
+  look,
+  floating = false,
 }: GlassLayerProps) {
+  const given = useGlassSurface(ownSurface === 'clear' ? undefined : ownSurface)
+  const around = ownSurface === 'clear' ? ownSurface : given
+  const surfaced = material === 'clear' && around !== 'liquid' ? around : null
+  const surfacedDark = surfaced && (darkSurface ?? surfaced)
+  // (Four plain values: an object written in place is a new one on every render.)
+  const looked = surfaced === 'frosted' || surfaced === 'clear' ? look : undefined
+  const amount = looked?.amount ?? 0.5
+  const dye = looked?.color ?? ''
+  const adaptive = !!looked?.adaptive
+  const squircle = !!looked
+  const tint = ownTint ?? 0.6
+  const blur = ownBlur ?? 0
+  // Over text the glass covers more, unless its owner says how much (see OVER_TEXT).
+  const covers = !surfaced && ownTint === undefined && ownBlur === undefined && optics?.dark?.tint === undefined
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // The droplet mode changes without rebuilding the glass, so the change itself animates.
   const dropletRef = useRef(droplet)
@@ -528,10 +593,10 @@ export function GlassLayer({
   const roomY = Math.max(0, typeof slack === 'number' ? slack : (slack.y ?? 0))
   const fixedWidth = typeof slack === 'object' && !!slack.fixedWidth
   // Tint, frost and optics are read on every frame: changing them redraws, never rebuilds.
-  const tuneRef = useRef({ tint, blur, optics, restHeight })
-  tuneRef.current = { tint, blur, optics, restHeight }
+  const tuneRef = useRef({ tint, blur, covers, optics, restHeight, surfaced, surfacedDark, floating, amount, dye, adaptive, squircle })
+  tuneRef.current = { tint, blur, covers, optics, restHeight, surfaced, surfacedDark, floating, amount, dye, adaptive, squircle }
   const pokeRef = useRef<(() => void) | null>(null)
-  useEffect(() => pokeRef.current?.(), [droplet, tint, blur, optics, restHeight])
+  useEffect(() => pokeRef.current?.(), [droplet, tint, blur, covers, optics, restHeight, surfaced, surfacedDark, floating, amount, dye, adaptive, squircle])
   // A pulse plays when the value changes, never for the one the glass was mounted with.
   const pulseRef = useRef<(() => void) | null>(null)
   const pulseHoldRef = useRef(pulseHold)
@@ -579,6 +644,8 @@ export function GlassLayer({
     let outline: { color: Rgb; alpha: number } | null = null
     /** Clear glass: the tint ended up dark (optics.dark applies). */
     let darkGlass = false
+    /** Coloured glass (GlassLook.color), as the engine takes it. */
+    let dyed: { color: Rgb; alpha: number } | undefined
     let colorT = 1
     let unpaintable = false
     let sampled = false
@@ -593,6 +660,12 @@ export function GlassLayer({
       stale: true,
       /** The surface colour the picture was last filled with. */
       fill: '',
+      /** What it was painted with, to tell a new one that comes out the same (`noting`), and how many did not. */
+      notes: [] as unknown[],
+      /** Pictures taken, and how many in a row came out other than the one before. */
+      taken: 0,
+      others: 0,
+      changes: 0,
       // Where the glass and the page were when the picture was taken, and what the walk found:
       // elements pinned to the viewport, and whether everything else scrolls as one piece.
       size: '',
@@ -644,6 +717,10 @@ export function GlassLayer({
       style.setProperty('--glass-drop-out', out.toFixed(3))
     }
     let budPull = 0
+    /** A droplet above the host (`data-glass-drop="above"`): how far over the host's top the body reaches while they are one. */
+    let budRise = 0
+    /** A droplet beside the host (`data-glass-drop="beside"`): how far past the host's side the body reaches while they are one, under zero to the left. */
+    let budSide = 0
     let budClock = 0
     const budSprings: Spring[] = []
     /** How much the droplet is on its way in (0–1), eased: the bridge is held flat then (see the lens). */
@@ -669,6 +746,8 @@ export function GlassLayer({
     /** What this canvas carries to undo a pull's stretch of the host: its `scale`, and the point it is taken about. */
     let unstretched = ''
     let unstretchedAt = ''
+    /** Room kept for a stretch the host's owner makes (see `stretchGlass`), as a share of the glass's size. */
+    let stretchRoom = 0
     const setBend = (next: string) => {
       if (bent === next) return
       bent = next
@@ -676,6 +755,63 @@ export function GlassLayer({
       else host.style.removeProperty('--glass-bend')
     }
     const maxScale = () => 1 + (2 * MAX_GROW_PX) / Math.max(w, 1)
+    /** How far the glass has taken its cover over text (0–1), and where that is going (null = no picture of the page yet). */
+    let cover = 0
+    let covering: 0 | 1 | null = null
+    let letGo = 0
+    const overText = (text: boolean) => {
+      if (text || covering === null) {
+        clearTimeout(letGo)
+        letGo = 0
+        // (The first picture of the page: the glass appears as it should be.)
+        if (covering === null) cover = text ? 1 : 0
+        if (covering !== (text ? 1 : 0) && (text || covering !== null)) view.dirty = true
+        covering = text ? 1 : 0
+        if (text) engine.wake()
+      } else if (covering && !letGo) {
+        letGo = window.setTimeout(() => {
+          letGo = 0
+          covering = 0
+          engine.wake()
+        }, OVER_TEXT.after)
+      }
+    }
+    // Glass that answers what lies behind it (GlassLook.adaptive): it reads its own picture of the
+    // page when it has taken one, a few times a second at most, and settles into what it read.
+    let adapting: ReturnType<typeof createAdapting> | null = null
+    let adaptingAs = ''
+    let readAt = 0
+    let readLater = 0
+    /** What it read last, and of which picture: read back from the GPU once, not again while that is the picture it has. */
+    let levels: ReturnType<typeof readLevels> = null
+    let levelsOf = ''
+    /** It moved on the last frame, or has just read something: the next one shows it. */
+    let answered = false
+    const readPage = (at: { x: number; y: number; a: number; d: number }) => {
+      clearTimeout(readLater)
+      const now = performance.now()
+      const wait = readAt + READ_EVERY - now
+      if (wait > 0) {
+        readLater = window.setTimeout(() => readPage(at), wait)
+        return
+      }
+      readAt = now
+      const of = `${page.changes}|${at.x}|${at.y}|${w}|${h}|${at.a}|${at.d}|${page.fill}`
+      if (adapting && of !== levelsOf) {
+        levelsOf = of
+        levels = readLevels(page.canvas, { x: at.x, y: at.y, w: w * at.a, h: h * at.d }, at.a, page.fill)
+      }
+      if (!levels || !adapting?.read(levels)) return
+      answered = true
+      view.dirty = true
+      engine.wake()
+    }
+    /** The tone its labels go by: what it reads (clear glass), or what a strong colour calls for. */
+    const setTone = () => {
+      const called = dyed && labelsOn(dyed.color, dyed.alpha)
+      const tone = called ? (called === 'light' ? 'dark' : 'light') : (adapting?.tone() ?? (darkGlass ? 'dark' : 'light'))
+      if (host.dataset.glassTone !== tone) host.dataset.glassTone = tone
+    }
     const view: GlassView = {
       canvas,
       ctx,
@@ -684,10 +820,26 @@ export function GlassLayer({
       // What this glass is, for the light of a press (see GLOW in engine.ts): one that swells is a
       // button and takes the flash of a press; one that holds still (a card) is a surface.
       button: swell,
+      flash,
       // A button is pulled after the pointer that holds it (PULL); glass that holds still (a card) is not.
       pull: pull && swell,
       grow: 1,
       step: (dt, still) => {
+        const to = covering ?? 0
+        const veiling = cover !== to
+        if (veiling) {
+          cover += (to - cover) * Math.min(1, dt * (to ? OVER_TEXT.in : OVER_TEXT.out))
+          if (still || Math.abs(to - cover) < 0.004) {
+            cover = to
+            view.dirty = true
+          }
+        }
+        const answering = !!adapting?.step(dt, still)
+        if (adapting && (answering || answered)) {
+          setTone()
+          view.dirty = true
+        }
+        answered = answering
         if (still) {
           press.x = growX.x = growY.x = press.v = growX.v = growY.v = 0
           drop.x = hasDroplet && dropletRef.current === 'apart' ? 1 : 0
@@ -741,7 +893,7 @@ export function GlassLayer({
         view.grow = scale.x
         const fading = 1 - colorT > 0.004
         colorT = fading ? colorT + (1 - colorT) * Math.min(1, dt * 14) : 1
-        return a || b || c || d || e || greeting || nodding || nodDue || bend > 0 || fading || (clear && live && view.visible)
+        return a || b || c || d || e || greeting || nodding || nodDue || bend > 0 || fading || veiling || answering || (clear && live && view.visible)
       },
       lens: (refresh) => {
         if (refresh) {
@@ -760,8 +912,11 @@ export function GlassLayer({
           const marked = dropletRef.current === 'none' ? [] : ([...host.children].filter((c) => c.hasAttribute('data-glass-drop')) as HTMLElement[])
           hasDroplet = marked.length > 0
           // More than one is a row (BUD): each rests where its own element is laid out, the nearest first.
+          // (Or the one that stands outside the host, over it or beside it: a row of one, let out of that end of the body.)
+          const lone = marked.length === 1 ? marked[0].dataset.glassDrop : ''
+          const over = lone === 'above' || lone === 'beside'
           buds =
-            marked.length > 1
+            marked.length > 1 || over
               ? marked
                   .map((el) => ({ x: el.offsetLeft + host.clientLeft + el.offsetWidth / 2 - w / 2, y: el.offsetTop + host.clientTop + el.offsetHeight / 2 - h / 2, r: el.offsetWidth / 2, el }))
                   .sort((a, b) => a.x - b.x)
@@ -769,7 +924,9 @@ export function GlassLayer({
               : []
           // The body ends as far before the first droplet as the droplets are from each other.
           rode.length = 0
-          budPull = buds.length ? Math.max(0, w / 2 - (buds[0].x - buds[0].r - Math.max(0, buds[1].x - buds[1].r - buds[0].x - buds[0].r))) : 0
+          budPull = buds.length > 1 ? Math.max(0, w / 2 - (buds[0].x - buds[0].r - Math.max(0, buds[1].x - buds[1].r - buds[0].x - buds[0].r))) : 0
+          budRise = lone === 'above' ? Math.max(0, -h / 2 - (buds[0].y - buds[0].r)) : 0
+          budSide = lone !== 'beside' ? 0 : buds[0].x < 0 ? -Math.max(0, -w / 2 - (buds[0].x - buds[0].r)) : Math.max(0, buds[0].x + buds[0].r - w / 2)
           // Springs step before shapes are read: one more frame lets the droplet start moving.
           if (hasDroplet !== had) engine.wake()
           const s = engine.resolveColor(surfaceColorOf(host.parentElement))
@@ -783,8 +940,19 @@ export function GlassLayer({
             const tc: Rgb = t ? [t[0], t[1], t[2]] : luminance > 0.5 ? [1, 1, 1] : [0, 0, 0]
             // Light or dark glass: lets the host pick a readable text colour (data-[glass-tone=…]:).
             const tone = 0.2126 * tc[0] + 0.7152 * tc[1] + 0.0722 * tc[2] > 0.5 ? 'light' : 'dark'
-            if (host.dataset.glassTone !== tone) host.dataset.glassTone = tone
             darkGlass = tone === 'dark'
+            const { dye, adaptive, surfaced: kind } = tuneRef.current
+            const c = dye ? engine.resolveColor(dye) : null
+            dyed = c ? { color: [c[0], c[1], c[2]], alpha: c[3] } : undefined
+            const as = adaptive ? `${kind}:${darkGlass}` : ''
+            if (as !== adaptingAs) {
+              adaptingAs = as
+              adapting = as ? createAdapting(kind === 'clear', darkGlass) : null
+              // (It reads the page anew, from a new picture of it.)
+              if (as) page.stale = true
+              readAt = 0
+            }
+            setTone()
             color = [tc, tc]
             // An optional line just inside the rim.
             const line = darkGlass ? { ...o, ...o?.dark } : o
@@ -840,6 +1008,11 @@ export function GlassLayer({
         const row = buds.length > 0
         const t = hasDroplet ? clamp(drop.x, 0, row ? 1.2 : 1.06) : 0
         const pull = row ? budPull * t : h * (1 + DROPLET_GAP) * t
+        // A droplet above: the body's top is this far over the host's (under it, as the spring swings past).
+        const rise = budRise * (1 - t)
+        // A droplet beside: the same of the body's side, and which side it is.
+        const aside = Math.abs(budSide) * (1 - t)
+        const sideways = Math.sign(budSide)
         // The glass is shaded for this height: its own, or the one it has at rest (`restHeight`).
         const sh = Math.max(1, tuneRef.current.restHeight ?? h)
         const hy = (h / 2) * k + grow * growY.x
@@ -859,7 +1032,7 @@ export function GlassLayer({
         const py = view.pulled?.sy ?? 1
         // Room for the longest a pull can make it, taken once: a canvas that changed size on
         // every frame of a pull would be painted from scratch each time.
-        const most = px === 1 && py === 1 ? 0 : Math.max(w, h) <= PULL.smallUntil ? PULL.smallStretchMax : PULL.stretchMax
+        const most = stretchRoom > 0 ? stretchRoom : px === 1 && py === 1 ? 0 : Math.max(w, h) <= PULL.smallUntil ? PULL.smallStretchMax : PULL.stretchMax
         // A button also keeps room for its side of a bridge to glass it melts into (COHESION).
         const melt = swell ? Math.ceil(cohesionSoftness(h) / 4) + 3 : 0
         // A drop shadow tuned softer or further than the kit's own (GlassOptics) needs more room
@@ -874,14 +1047,31 @@ export function GlassLayer({
         const bezel = bevelWidth > 0 ? { depth: bevelWidth, bend: (tuned?.refraction ?? 2) * 0.5 * bevelWidth, zoom: tuned?.zoom, split: 0.2 * Math.max(0, tuned?.dispersion ?? 0.6), shine: tuned?.rimShine } : undefined
         // (One that bends the other way reads the page past its own edge: room for that.)
         const outward = bezel && bezel.bend < 0 ? Math.ceil(-bezel.bend) + 2 : 0
-        const padX = Math.max(8, Math.ceil(reach * (1 + most) - w / 2 + 2), melt, swing, beside, outward)
-        const above = Math.max(10, Math.ceil(hy * (1 + most) - h / 2 + 2), melt, Math.ceil(beside / 3), outward)
+        // A frosted face: its frost gathers, and its shadow reaches, this far past the glass.
+        const kind = darkGlass ? tuneRef.current.surfacedDark : tuneRef.current.surfaced
+        const face = kind && kind !== 'liquid' ? faceOf(kind, w, sh, darkGlass, tuneRef.current.floating, tuneRef.current.amount) : undefined
+        if (face && tuneRef.current.squircle) {
+          face.squircle = true
+          face.tint = dyed
+          adapting?.apply(face, dyed && labelsOn(dyed.color, dyed.alpha))
+        }
+        const faceRoom = face ? Math.ceil(2.5 * Math.max(FROSTED.frost, face.frost ?? 0, face.shadow.sigma)) + 2 : 0
+        const frame = !face && tuned?.frame ? frameOf(darkGlass) : undefined
+        // (Its rim takes the colour of what lies this far off. A `fixedWidth` glass may stand 16 px from the edge of the screen, and nothing of it may reach past that.)
+        const frameRoom = !frame ? 0 : fixedWidth ? 14 : 26
+        const besideFor = (stretch: number) => Math.max(8, faceRoom, frameRoom, Math.ceil(reach * (1 + stretch) - w / 2 + 2), melt, swing, beside, outward, budSide ? Math.ceil(Math.abs(budSide)) + 10 : 0)
+        const aboveFor = (stretch: number) => Math.max(10, faceRoom, frameRoom, Math.ceil(hy * (1 + stretch) - h / 2 + 2), melt, Math.ceil(beside / 3), outward, budRise ? Math.ceil(budRise) + 10 : 0)
+        const padX = besideFor(most)
+        const above = aboveFor(most)
         // Below the glass the canvas keeps room for its drop shadow. Glass that casts none (a card:
         // its shadow is CSS) needs no more there than above it, and a canvas that much smaller is
         // that much less to paint, upload, shade and copy on every frame.
-        const padBottom = Math.max(!cast ? above : Math.round(sh * Math.max(0.8, below + 0.08) + 4) + (beside ? 8 : 0), outward)
+        const padBottom = Math.max(face ? faceRoom + face.shadow.y : !cast ? above : Math.round(sh * Math.max(0.8, below + 0.08) + 4) + (beside ? 8 : 0), outward)
         // Glass that grows keeps its canvas to steps of GROW: the rest of a step is spare room above it.
         const padTop = above + (roomX > 0 || roomY > 0 ? (GROW - ((Math.ceil(h) + above + padBottom) % GROW)) % GROW : 0)
+        // The room a pull takes is for the glass alone: the shadow ends where it did before the
+        // pull (it fades out before the canvas's edge, and would jump with that edge otherwise).
+        const pullRoom = most ? { x: padX - besideFor(0), top: above - aboveFor(0) } : undefined
         // Glass that grows sideways keeps its canvas's width to steps of GROW_WIDE: the rest of a step is spare room past its right edge.
         const spare = roomX > 0 && !fixedWidth ? (GROW_WIDE - ((Math.ceil(w) + 2 * padX) % GROW_WIDE)) % GROW_WIDE : 0
         const origin = `${padX + w / 2}px ${padTop + h / 2}px`
@@ -897,7 +1087,13 @@ export function GlassLayer({
         // Square corners swell with the glass.
         const radius = corner === null ? 999 : corner * (hy / (h / 2))
         const each = corners ? (corners.map((r) => r * (hy / (h / 2))) as [number, number, number, number]) : undefined
-        const { tint, blur, optics: o } = tuneRef.current
+        const { optics: o, covers } = tuneRef.current
+        const over = covers || face?.kitLight !== undefined ? cover : 0
+        const tint = over ? lerp(tuneRef.current.tint, Math.max(tuneRef.current.tint, OVER_TEXT.tint), over) : tuneRef.current.tint
+        const blur = over ? lerp(tuneRef.current.blur, Math.max(tuneRef.current.blur, OVER_TEXT.blur), over) : tuneRef.current.blur
+        // How much its own colour covers it. (A face has none; under the kit's light its rim mirrors as much as glass so covered would.)
+        const own = clamp(darkGlass ? (o?.dark?.tint ?? tint) : tint)
+        if (face?.kitLight !== undefined) face.kitLight = own
         // The engine scales the shadow with the light too; divide it back out, so they tune apart.
         const strength = Math.max(clamp(o?.light ?? 1, 0, 3), 1e-4)
         // The gooey bridge opens as the droplet leaves and closes once it has snapped.
@@ -918,22 +1114,27 @@ export function GlassLayer({
               if (d <= 0.001) return []
               const soft = sh * BUD.softness * smooth(0, 0.15, d) * (1 - smooth(0.8, 1, d))
               // On its way in a droplet is let go of sooner: its bridge would swell the body's end.
-              return [{ x, y: b.y, r: b.r * size, k: soft * (1 - 0.6 * closing) }]
+              return [{ x, y: b.y + rise / 2, r: b.r * size, k: soft * (1 - 0.6 * closing) }]
             })
+        // Glass whose sizes and colours are read again (the first time too) may take both its pictures in
+        // one draw, what lies behind it and then what surrounds it: the second walk of the page is told
+        // what the first has read.
+        const seen: Seen | undefined = refresh ? new Map() : undefined
         return {
           // The canvas is placed against the padding box; the glass is measured on the border box.
           left: -padX - host.clientLeft,
           top: -padTop - host.clientTop,
           width: w + 2 * padX + spare,
           height: h + padTop + padBottom,
+          room: pullRoom,
           unit,
           cx: padX + w / 2,
-          cy: padTop + h / 2,
-          hx: ((w / 2 - pull / 2) * k + grow * growX.x) * px,
-          hy: hy * py,
+          cy: padTop + h / 2 - rise / 2,
+          hx: ((w / 2 - pull / 2) * k + grow * growX.x) * px + aside / 2,
+          hy: hy * py + rise / 2,
           radius,
           corners: each,
-          bodyX: (-pull / 2) * k * px,
+          bodyX: (-pull / 2) * k * px + (sideways * aside) / 2,
           droplets,
           droplet:
             !row && t > 0.001
@@ -947,6 +1148,8 @@ export function GlassLayer({
           // stays within the corner, and the bend keeps the depth it has on a pill.
           bevel: (corner === null ? bevel : Math.min(bevel, (radius / unit) * 1.2)) * Math.max(0.05, o?.bevel ?? 1),
           band: corner === null || hasDroplet ? undefined : bevel * 0.35 * Math.max(0.05, o?.bendDepth ?? 1),
+          face,
+          frame,
           shadow: (0.12 * lerp(0.55, 1, pc) * Math.max(0, o?.shadow ?? 1)) / strength,
           shadowSoftness: 34 * lerp(0.6, 1, pc) * Math.max(0.05, o?.shadowSoftness ?? 1),
           shadowOffset: 22 * lerp(0.5, 1, pc) * Math.max(0, o?.shadowOffset ?? 1),
@@ -973,7 +1176,7 @@ export function GlassLayer({
           surface,
           edgeClear: 0.2,
           cursorLight: o?.cursorLight ?? true,
-          pointerLight: true,
+          pointerLight: o?.pointerLight ?? true,
           // What the rim of clear glass mirrors: the page around it. Tinted glass mirrors nothing.
           reflection: !clear ? undefined : {
             height: sh,
@@ -984,18 +1187,18 @@ export function GlassLayer({
               drawAround(around, (backdrop ? host.closest(backdrop) : null) ?? document.body, box, reach, {
                 skip: (el) => el === host || el.hasAttribute('data-glass-skip') || (!!except && el.matches(except)),
                 onStale: dirty,
+                seen,
               })
             },
           },
           refraction: clear
             ? {
-                paint: (back) => {
+                front: false,
+                paint: (back, _front, held) => {
                   back.translate(padX, padTop)
                   const fill = rgbCss(surface)
                   const recoloured = fill !== page.fill
                   page.fill = fill
-                  back.fillStyle = fill
-                  back.fillRect(-padX, -padTop, w + 2 * padX + spare, h + padTop + padBottom)
                   const root = (backdrop ? host.closest(backdrop) : null) ?? document.body
                   const r = host.getBoundingClientRect()
                   const lx = r.left + (r.width - w) / 2
@@ -1058,6 +1261,7 @@ export function GlassLayer({
                   // when the colour of the page itself has changed: a theme.)
                   const aged = now - page.at > (live ? 12 : 120)
                   const carried = rides && byScroll
+                  let same = false
                   const again = !!page.ctx && (page.stale || (holds ? recoloured : (moved && !rides) || (aged && !carried)))
                   clearTimeout(page.timer)
                   page.timer = 0
@@ -1086,11 +1290,16 @@ export function GlassLayer({
                       page.canvas.width = target.width + 2 * ex
                       page.canvas.height = target.height + 2 * ey
                     }
-                    const pc2 = page.ctx
+                    // Over a page that keeps moving every picture is another one: holding each against the last
+                    // is then work for nothing, and only two in a row are, now and then, to see whether it has stopped.
+                    const watched = page.others < 4 || page.taken % 24 < 2
+                    page.taken++
+                    if (!watched) page.notes.length = 0
+                    const pc2 = watched ? noting(page.ctx, page.notes) : page.ctx
                     pc2.setTransform(1, 0, 0, 1, 0, 0)
                     pc2.clearRect(0, 0, page.canvas.width, page.canvas.height)
                     pc2.setTransform(at.a, at.b, at.c, at.d, at.e + ex, at.f + ey)
-                    const found = { pinned: [] as Element[], touched: false, loose: false }
+                    const found = { pinned: [] as Element[], touched: false, loose: false, text: false, within: { left: lx, top: ly, right: lx + w, bottom: ly + h } }
                     drawDom(pc2, root, {
                       origin: { left: lx, top: ly },
                       region: reach,
@@ -1103,7 +1312,13 @@ export function GlassLayer({
                         engine.wake()
                       },
                       found,
+                      seen,
                     })
+                    same = watched && isSame()
+                    if (watched) page.others = same ? 0 : page.others + 1
+                    if (!same) page.changes++
+                    if (tuneRef.current.covers || tuneRef.current.surfaced === 'hybrid') overText(found.text)
+                    if (adapting) readPage({ x: at.e + ex, y: at.f + ey, a: at.a, d: at.d })
                     page.pinned = found.pinned
                     page.rigid = !found.loose
                     page.painted = []
@@ -1115,14 +1330,24 @@ export function GlassLayer({
                       page.pins.push({ left: b.left - lx, top: b.top - ly, right: b.right - lx, bottom: b.bottom - ly })
                     }
                   }
-                  back.save()
-                  back.setTransform(1, 0, 0, 1, 0, 0)
                   // Whole device pixels: the picture is not resampled on the way.
                   const kept = holds && !again
                   const ox = kept ? -Math.round(page.ex + page.a * dx + page.e - at.e) : -page.ex
                   const oy = kept ? -Math.round(page.ey + page.d * dy + page.f - at.f) : -page.ey
-                  back.drawImage(page.canvas, ox, oy)
-                  back.restore()
+                  const read = `${target.width}:${target.height}:${ox}:${oy}`
+                  const shifted = read !== page.read
+                  page.read = read
+                  // The same picture of the page, or a new one that came out the same, read from the same
+                  // place as last time: the engine keeps its texture, and the layer it would take is left empty.
+                  const news = recoloured || shifted || (again && !same)
+                  if (news || !held) {
+                    back.fillStyle = fill
+                    back.fillRect(-padX, -padTop, w + 2 * padX + spare, h + padTop + padBottom)
+                    back.save()
+                    back.setTransform(1, 0, 0, 1, 0, 0)
+                    back.drawImage(page.canvas, ox, oy)
+                    back.restore()
+                  }
                   // Away from where the picture was taken, or asked to draw again with one that has
                   // aged: once the glass has been still for a moment it takes a picture of its own,
                   // where it rests. One glass at a time (SETTLE). A scroll is no reason for glass with
@@ -1138,20 +1363,16 @@ export function GlassLayer({
                       },
                     )
                   }
-                  // The same picture of the page, read from the same place as last time: the engine keeps its texture.
-                  const read = `${target.width}:${target.height}:${ox}:${oy}`
-                  const shifted = read !== page.read
-                  page.read = read
                   if (kept && shifted) movedAt = now
-                  return again || recoloured || shifted
+                  return news || (same && 'same')
                 },
                 refract: lerp(44, 37, pc) * Math.max(0, o?.refraction ?? 1),
                 magnify: Math.max(0, o?.magnify ?? 0),
                 dispersion: Math.max(0, o?.dispersion ?? 0.12),
                 blurCenter: Math.max(0, o?.clearBlur ?? 0.35),
                 blurEdge: Math.max(0, o?.clearBlurEdge ?? 2.2),
-                frost: clamp(darkGlass ? (o?.dark?.tint ?? tint) : tint),
-                blur,
+                frost: face ? 0 : own,
+                blur: face ? (face.frost ?? FROSTED.frost) : blur,
                 blurMix: o?.frostMix,
                 radial: o?.bendMode === 'radial' ? 0.065 * Math.max(0, o?.refraction ?? 1) : undefined,
                 bezel,
@@ -1170,6 +1391,8 @@ export function GlassLayer({
       },
       lost: () => {
         delete host.dataset.glassReady
+        // (Glass that never came leaves the text in the page's colours.)
+        if (!ready) delete host.dataset.glassTone
         view.grow = 1
       },
     }
@@ -1206,7 +1429,18 @@ export function GlassLayer({
       engine.light(view)
       dirty()
     })
-    const unlit = () => lightOf.delete(host)
+    // (See `stretchGlass`.)
+    stretchOf.set(host, (sx, sy, most) => {
+      if (stretchRoom !== most) view.dirty = true
+      stretchRoom = most
+      view.pulled = { x: 0, y: 0, sx, sy }
+      view.repaint = true
+      engine.wake()
+    })
+    const unlit = () => {
+      lightOf.delete(host)
+      stretchOf.delete(host)
+    }
     const onDown = () => {
       if (!swell || isDisabled()) return
       pressed = true
@@ -1235,6 +1469,9 @@ export function GlassLayer({
     target.addEventListener('pointerleave', onLeave)
     const io = new IntersectionObserver(([entry]) => {
       view.visible = entry.isIntersecting
+      // Glass this large has its frost worked out beforehand (FROST_PASS in the engine): it says so before it is first drawn.
+      const { width, height } = entry.boundingClientRect
+      if (clear && view.parts && !view.parts.includes('pass') && width * height * Math.min(window.devicePixelRatio || 1, 2) ** 2 >= 120_000) engine.prepare((view.parts = [...view.parts, 'pass']))
       dirty()
     })
     io.observe(host)
@@ -1255,7 +1492,8 @@ export function GlassLayer({
     // the page around that box has not, so the picture is taken again (one with room to spare,
     // read from where the glass now is, would show the page sliding the wrong way). A box that
     // scrolls under the glass is read as the page behind still glass is, and one that scrolls
-    // elsewhere on the page is nothing to the glass: it draws nothing.
+    // elsewhere on the page is nothing to the glass: it draws nothing. (What the rim mirrors of a
+    // box that scrolls beside it is the engine's to take again: see `around` on GlassView.)
     const onScroll = (e: Event) => {
       const box = e.target instanceof Element ? e.target : null
       if (!box) page.scrolled = true
@@ -1269,11 +1507,36 @@ export function GlassLayer({
       engine.wake()
     }
     if (clear) addEventListener('scroll', onScroll, { passive: true, capture: true })
+    // What this glass needs of the shader (see `parts` on GlassView).
+    const parts: GlassPart[] = []
+    if (clear) {
+      const { surfaced, surfacedDark, optics: own, squircle: card, restHeight: grows } = tuneRef.current
+      let dark = false
+      if (surfaced === 'hybrid') {
+        const [r, g, b] = engine.resolveColor(surfaceColorOf(host.parentElement))
+        dark = 0.2126 * r + 0.7152 * g + 0.0722 * b <= 0.5
+      }
+      const kind = dark ? surfacedDark : surfaced
+      const faced = !!kind && kind !== 'liquid'
+      if (faced) parts.push('face')
+      else if (own?.frame) parts.push('frame')
+      // (On a dark page `hybrid` has the kit's own light over its face.)
+      if (faced && dark) parts.push('lit')
+      if (!faced && own?.bendMode && own.bendMode !== 'edge') parts.push('bend')
+      // (Large glass, and glass that grows large: Search's field.)
+      if (card || own?.frame || own?.bendMode || grows !== undefined) parts.push('pass')
+    }
+    // (A droplet that is in may come out; one at the host's side does so as soon as it is seen.)
+    const leaves = dropletRef.current === 'merged' && !!host.querySelector(':scope > :is([data-glass-drop="beside"], [data-glass-drop="above"])')
+    view.parts = dropletRef.current === 'apart' || leaves ? [...parts, 'drops'] : parts
     engine.add(view)
+    if (dropletRef.current === 'merged' && !leaves) engine.prepare([...parts, 'drops'], true)
 
     return () => {
       engine.remove(view)
       clearTimeout(page.timer)
+      clearTimeout(letGo)
+      clearTimeout(readLater)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       io.disconnect()
       ro.disconnect()
@@ -1295,7 +1558,7 @@ export function GlassLayer({
       nodRef.current = null
       unlit()
     }
-  }, [material, backdrop, live, roomX, roomY, fixedWidth, except, trigger, disabled, swell, pull])
+  }, [material, backdrop, live, roomX, roomY, fixedWidth, except, trigger, disabled, swell, flash, pull])
 
   return (
     <>

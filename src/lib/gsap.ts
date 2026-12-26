@@ -21,45 +21,39 @@ export const MOTION_SAFE_QUERY = '(prefers-reduced-motion: no-preference)'
 export const SMOOTHER_READY_EVENT = 'dili:smoother-ready'
 
 /**
- * Attaches ScrollSmoother speed parallax to `[data-parallax-speed]` elements within `scope`
- * strictly after React hydration has completed, avoiding cross-island DOM mutations prior to hydration.
+ * Attaches GPU-composited ScrollTrigger scrub parallax to `[data-parallax-speed]` elements
+ * within `scope` without relying on ScrollSmoother main-thread scroll hijacking.
  */
 export function registerParallaxOrbs(scope: HTMLElement | null): () => void {
   if (!scope || typeof window === 'undefined') return () => {}
 
-  const createdEffects: ScrollTrigger[] = []
+  const targets = gsap.utils.toArray<HTMLElement>('[data-parallax-speed]', scope)
+  const tweens: gsap.core.Tween[] = []
 
-  const applyEffects = () => {
-    const smoother = ScrollSmoother.get()
-    if (!smoother) return false
+  targets.forEach((el) => {
+    const rawSpeed = Number.parseFloat(el.dataset.parallaxSpeed ?? '')
+    if (!Number.isFinite(rawSpeed) || rawSpeed === 1) return
 
-    const targets = gsap.utils.toArray<HTMLElement>('[data-parallax-speed]', scope)
-    targets.forEach((el) => {
-      const speed = el.dataset.parallaxSpeed
-      if (speed) {
-        const added = smoother.effects(el, { speed })
-        if (Array.isArray(added)) {
-          createdEffects.push(...added)
-        }
-      }
+    const delta = (1 - rawSpeed) * 120
+    const tween = gsap.to(el, {
+      y: delta,
+      ease: 'none',
+      force3D: true,
+      scrollTrigger: {
+        trigger: scope,
+        start: 'top bottom',
+        end: 'bottom top',
+        scrub: true,
+      },
     })
-    return true
-  }
+    tweens.push(tween)
+  })
 
-  if (applyEffects()) {
-    return () => {
-      createdEffects.forEach((st) => st.kill())
-    }
-  }
-
-  const handleReady = () => {
-    applyEffects()
-  }
-
-  window.addEventListener(SMOOTHER_READY_EVENT, handleReady, { once: true })
   return () => {
-    window.removeEventListener(SMOOTHER_READY_EVENT, handleReady)
-    createdEffects.forEach((st) => st.kill())
+    tweens.forEach((tween) => {
+      tween.scrollTrigger?.kill()
+      tween.kill()
+    })
   }
 }
 
@@ -114,23 +108,213 @@ export function splitHeadingReveal(
   return splits
 }
 
-let refreshTimer: number | null = null
+const DECIPHER_NARROW = 'iljtfr'
+const DECIPHER_WIDE = 'mw'
+const DECIPHER_DIGITS = '0123456789'
+const DECIPHER_UPPER = 'ABCDEFGHKNPQRSTXYZ'
+const DECIPHER_LOWER = 'acdeghknopqrsuvxzy'
 
-function scheduleScrollTriggerRefresh() {
-  if (typeof window === 'undefined') return
-  if (refreshTimer !== null) {
-    window.clearTimeout(refreshTimer)
+function pickMatchedGlyph(ch: string, seed: number): string {
+  if (ch >= '0' && ch <= '9') {
+    return DECIPHER_DIGITS[Math.abs(seed) % DECIPHER_DIGITS.length] ?? '0'
   }
-  refreshTimer = window.setTimeout(() => {
-    refreshTimer = null
-    ScrollTrigger.refresh()
-  }, 60)
+  if (ch === 'i' || ch === 'l' || ch === 'j' || ch === 't' || ch === 'f' || ch === 'r') {
+    return DECIPHER_NARROW[Math.abs(seed) % DECIPHER_NARROW.length] ?? 'i'
+  }
+  if (ch === 'm' || ch === 'w') {
+    return DECIPHER_WIDE[Math.abs(seed) % DECIPHER_WIDE.length] ?? 'm'
+  }
+  if (ch >= 'A' && ch <= 'Z') {
+    return DECIPHER_UPPER[Math.abs(seed) % DECIPHER_UPPER.length] ?? 'A'
+  }
+  if (ch >= 'a' && ch <= 'z') {
+    return DECIPHER_LOWER[Math.abs(seed) % DECIPHER_LOWER.length] ?? 'a'
+  }
+  return ch
+}
+
+interface ActiveDecipher {
+  cancel: () => void
+}
+
+const activeDeciphers = new WeakMap<HTMLElement, ActiveDecipher>()
+
+/**
+ * Performs a zero-layout-shift left-to-right decipher reveal from the first character.
+ * An invisible in-flow sizer locks the exact final width, line breaks, and height so
+ * surrounding cards and grids never resize or reflow mid-animation.
+ */
+export function decipherText(
+  el: HTMLElement,
+  targetText?: string,
+  options?: {
+    duration?: number
+    delay?: number
+    cursorLength?: number
+    cursorColor?: string
+    scrollTrigger?: ScrollTrigger.Vars
+  }
+): () => void {
+  const previous = activeDeciphers.get(el)
+  if (previous) {
+    previous.cancel()
+  }
+
+  const rawText = targetText ?? el.dataset.scrambleOriginal ?? el.textContent ?? ''
+  const original = rawText.replace(/\s+/g, ' ').trim()
+  if (!original) return () => {}
+  el.dataset.scrambleOriginal = original
+
+  const duration =
+    options?.duration ?? Math.min(0.82, Math.max(0.32, original.length * 0.0055))
+  const delay = options?.delay ?? 0
+  const cursorLength = options?.cursorLength ?? Math.min(3, Math.max(1, Math.round(original.length * 0.08)))
+  const cursorColor = options?.cursorColor ?? '#c8b273'
+
+  const prevAriaLabel = el.getAttribute('aria-label')
+  const prevInlinePosition = el.style.position
+  let mounted = false
+  let finished = false
+  let safetyTimer: number | null = null
+  let tween: gsap.core.Tween | null = null
+
+  let revealedSpan: HTMLSpanElement | null = null
+  let cursorSpan: HTMLSpanElement | null = null
+  let tailSpan: HTMLSpanElement | null = null
+
+  const state = { progress: 0 }
+  let lastRevealIdx = -1
+  let lastFlickerTick = -1
+
+  const restore = () => {
+    if (finished) return
+    finished = true
+    if (safetyTimer !== null) {
+      window.clearTimeout(safetyTimer)
+      safetyTimer = null
+    }
+    if (activeDeciphers.get(el) === controller) {
+      activeDeciphers.delete(el)
+    }
+    if (!el.isConnected) return
+    if (mounted) {
+      el.textContent = original
+      el.style.position = prevInlinePosition
+      if (prevAriaLabel === null) {
+        el.removeAttribute('aria-label')
+      } else {
+        el.setAttribute('aria-label', prevAriaLabel)
+      }
+      mounted = false
+    } else if (targetText !== undefined && el.textContent !== original) {
+      el.textContent = original
+    }
+  }
+
+  const controller: ActiveDecipher = {
+    cancel: () => {
+      tween?.scrollTrigger?.kill()
+      tween?.kill()
+      restore()
+    },
+  }
+  activeDeciphers.set(el, controller)
+
+  const mountLayers = () => {
+    if (mounted || finished || !el.isConnected) return
+    const computed = window.getComputedStyle(el)
+    if (computed.position === 'static') {
+      el.style.position = 'relative'
+    }
+    el.setAttribute('aria-label', original)
+
+    const sizer = document.createElement('span')
+    sizer.setAttribute('aria-hidden', 'true')
+    sizer.style.visibility = 'hidden'
+    sizer.textContent = original
+
+    const overlay = document.createElement('span')
+    overlay.setAttribute('aria-hidden', 'true')
+    overlay.style.position = 'absolute'
+    overlay.style.inset = '0'
+    overlay.style.overflow = 'hidden'
+    overlay.style.pointerEvents = 'none'
+    overlay.style.textAlign = 'inherit'
+    overlay.style.paddingTop = computed.paddingTop
+    overlay.style.paddingRight = computed.paddingRight
+    overlay.style.paddingBottom = computed.paddingBottom
+    overlay.style.paddingLeft = computed.paddingLeft
+
+    revealedSpan = document.createElement('span')
+    cursorSpan = document.createElement('span')
+    cursorSpan.style.color = cursorColor
+    tailSpan = document.createElement('span')
+    tailSpan.style.color = 'transparent'
+    tailSpan.style.userSelect = 'none'
+
+    overlay.appendChild(revealedSpan)
+    overlay.appendChild(cursorSpan)
+    overlay.appendChild(tailSpan)
+
+    el.textContent = ''
+    el.appendChild(sizer)
+    el.appendChild(overlay)
+    mounted = true
+
+    safetyTimer = window.setTimeout(() => {
+      restore()
+    }, Math.round(duration * 1000) + 250)
+  }
+
+  const renderFrame = (progress: number) => {
+    if (finished || !revealedSpan || !cursorSpan || !tailSpan) return
+    const total = original.length
+    const revealIdx = Math.min(total, Math.floor(progress * total))
+    const flickerTick = Math.floor(performance.now() / 42)
+    if (revealIdx === lastRevealIdx && flickerTick === lastFlickerTick) return
+    lastRevealIdx = revealIdx
+    lastFlickerTick = flickerTick
+
+    const cursorEnd = Math.min(total, revealIdx + cursorLength)
+    revealedSpan.textContent = original.slice(0, revealIdx)
+
+    let cursorOut = ''
+    for (let i = revealIdx; i < cursorEnd; i++) {
+      const ch = original[i] ?? ''
+      if (ch === ' ') {
+        cursorOut += ' '
+      } else {
+        cursorOut += pickMatchedGlyph(ch, i * 17 + flickerTick * 31)
+      }
+    }
+    cursorSpan.textContent = cursorOut
+    tailSpan.textContent = original.slice(cursorEnd)
+  }
+
+  tween = gsap.to(state, {
+    progress: 1,
+    duration,
+    delay,
+    ease: 'none',
+    scrollTrigger: options?.scrollTrigger,
+    onStart: () => {
+      mountLayers()
+      renderFrame(0)
+    },
+    onUpdate: () => {
+      if (!mounted) mountLayers()
+      renderFrame(state.progress)
+    },
+    onComplete: restore,
+    onInterrupt: restore,
+  })
+
+  return controller.cancel
 }
 
 /**
- * Applies GSAP ScrambleText to section and card body paragraphs while keeping
- * layout height stable (tweenLength: false) and caching the clean original text.
- * Triggers whenever elements scroll into view in either direction (onEnter / onEnterBack).
+ * Applies zero-reflow left-to-right deciphering to section and card body paragraphs
+ * so text writes in from the first character without changing line breaks or layout height.
  */
 export function scrambleBodyReveal(
   targets: gsap.DOMTarget,
@@ -141,53 +325,36 @@ export function scrambleBodyReveal(
     delay?: number
     staggerDelay?: number
   }
-) {
+): () => void {
   const elements = gsap.utils.toArray<HTMLElement>(targets)
   const useScrollTrigger = options?.trigger !== false
+  const cleanups: Array<() => void> = []
 
   elements.forEach((el, index) => {
-    const original = el.dataset.scrambleOriginal ?? el.textContent ?? ''
-    if (!original.trim()) return
-    el.dataset.scrambleOriginal = original
+    const raw = el.dataset.scrambleOriginal ?? el.textContent ?? ''
+    if (!raw.trim()) return
 
-    const duration = Math.min(1.05, Math.max(0.55, original.length * 0.009))
     const triggerTarget =
       options?.trigger && options.trigger !== 'self' ? options.trigger : el
     const delay =
       (options?.delay ?? 0) +
       (triggerTarget === el ? 0 : index * (options?.staggerDelay ?? 0.04))
 
-    gsap.to(el, {
-      duration,
+    const cleanup = decipherText(el, raw, {
       delay,
-      ease: 'none',
-      scrambleText: {
-        text: original,
-        chars: 'lowerCase',
-        speed: 0.45,
-        revealDelay: 0.08,
-        tweenLength: false,
-      },
       scrollTrigger: useScrollTrigger
         ? {
             trigger: triggerTarget,
-            start: options?.start ?? 'top 92%',
-            end: options?.end ?? 'bottom 8%',
-            toggleActions: 'restart none restart none',
-            invalidateOnRefresh: true,
-            onLeave: (self) => {
-              self.animation?.progress(1)
-            },
-            onLeaveBack: (self) => {
-              self.animation?.progress(1)
-            },
+            start: options?.start ?? 'top 90%',
+            once: true,
           }
         : undefined,
     })
+    cleanups.push(cleanup)
   })
 
-  if (useScrollTrigger && elements.length > 0) {
-    scheduleScrollTriggerRefresh()
+  return () => {
+    cleanups.forEach((fn) => fn())
   }
 }
 
